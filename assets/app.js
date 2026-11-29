@@ -6,14 +6,14 @@ let SKILLS_BY_C2U = new Map(); // com2us Skill-ID -> Skill
 let SKILLS_BY_ID = new Map();  // SWARFARM Skill-ID -> Skill
 let META = null;
 let EFFECTS = [];             // SWARFARM Skill-Effekte (data/effects.json)
-const ELEM = {1:"Wasser",2:"Feuer",3:"Wind",4:"Licht",5:"Dunkel"};
+const ELEM = {1:"Water",2:"Fire",3:"Wind",4:"Light",5:"Dark"};
 const ELEM_EN = {1:"Water",2:"Fire",3:"Wind",4:"Light",5:"Dark"};
-const STATN = {1:"HP",2:"HP%",3:"ATK",4:"ATK%",5:"DEF",6:"DEF%",8:"SPD",9:"KR%",10:"KS%",11:"RES%",12:"ACC%"};
+const STATN = {1:"HP",2:"HP%",3:"ATK",4:"ATK%",5:"DEF",6:"DEF%",8:"SPD",9:"CRI Rate%",10:"CRI Dmg%",11:"RES%",12:"ACC%"};
 const SUBMAX6 = {1:1875,2:40,3:100,4:40,5:100,6:40,8:30,9:30,10:35,11:40,12:40};
 const MAINMAX = {1:[804,1092,1380,1704,2088,2448],2:[18,20,38,43,51,63],3:[54,74,93,113,135,160],4:[18,20,38,43,51,63],5:[54,74,93,113,135,160],8:[18,19,25,30,39,42],9:[18,20,37,41,47,58],10:[20,37,43,58,65,80],11:[18,20,38,44,51,64],12:[18,20,38,44,51,64]};
 // vector index: 0 HP,1 ATK,2 DEF,3 SPD,4 CR,5 CD,6 RES,7 ACC
 const VK = ["hp","atk","def","spd","cr","cd","res","acc"];
-const VL = ["HP","ATK","DEF","SPD","KR","KS","RES","ACC"];
+const VL = ["HP","ATK","DEF","SPD","CRI Rate","CRI Dmg","RES","ACC"];
 const SETS = {
   1:["Energy",2,{hp:15}],2:["Guard",2,{def:15}],3:["Swift",4,{spd:25}],4:["Blade",2,{cr:12}],5:["Rage",4,{cd:40}],
   6:["Focus",2,{acc:20}],7:["Endure",2,{res:20}],8:["Fatal",4,{atk:35}],10:["Despair",4,{}],11:["Vampire",4,{}],
@@ -32,8 +32,8 @@ function monsterName(id){
   return "Monster #"+id;
 }
 const esc = v => String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const fmt = n => Math.round(n).toLocaleString("de-DE");
-const pct = n => n.toFixed(1).replace(".",",");
+const fmt = n => Math.round(n).toLocaleString("en-US");
+const pct = n => n.toFixed(1);
 
 /* ---------- import & sanitize ---------- */
 function normRune(r, unitId){
@@ -50,7 +50,7 @@ function normRune(r, unitId){
     main, innate, subs, unit:unitId||0, eff, effMax: eff + open*0.2/2.8*100};
 }
 function sanitize(raw){
-  if(!raw || !Array.isArray(raw.unit_list) || !Array.isArray(raw.runes)) throw new Error("Das sieht nicht nach einem SW-Exporter-JSON aus (unit_list oder runes fehlt).");
+  if(!raw || !Array.isArray(raw.unit_list) || !Array.isArray(raw.runes)) throw new Error("This does not look like a SW Exporter JSON (unit_list or runes is missing).");
   const units=[], runes=[];
   for(const u of raw.unit_list){
     const art={hp:0,atk:0,def:0};
@@ -62,14 +62,14 @@ function sanitize(raw){
   }
   for(const r of raw.runes) runes.push(normRune(r, 0));
   const w = raw.wizard_info||{};
-  return {wizard:{name:w.wizard_name||"Unbekannt", level:w.wizard_level||0}, units, runes, demo:false};
+  return {wizard:{name:w.wizard_name||"Unknown", level:w.wizard_level||0}, units, runes, demo:false};
 }
 
 /* ---------- demo account (synthetic, clearly marked) ---------- */
 function makeDemo(){
   let seed=7; const rnd=()=>((seed=(seed*16807)%2147483647)/2147483647);
   const pick=a=>a[Math.floor(rnd()*a.length)];
-  const mons=[[19811,"Lapis",1,9765,736,582,95],[14315,"Lushen",3,9225,834,483,103],[15105,"Ifrit-Ersatz",5,10875,692,560,107],[13314,"Bella",4,11040,659,758,102],[11702,"Chasun-Probe",3,11205,692,571,102],[12112,"Galleon",1,11370,450,780,111]];
+  const mons=[[19811,"Lapis",1,9765,736,582,95],[14315,"Lushen",3,9225,834,483,103],[15105,"Ifrit",5,10875,692,560,107],[13314,"Bella",4,11040,659,758,102],[11702,"Chasun",3,11205,692,571,102],[12112,"Galleon",1,11370,450,780,111]];
   const units=mons.map((m,i)=>({id:1000+i,master:m[0],name:monsterName(m[0]),el:m[2],stars:6,level:40,base:{hp:m[3],atk:m[4],def:m[5],spd:m[6],cr:15,cd:50,res:15,acc:0},art:{hp:0,atk:i%2?100:0,def:0}}));
   const setPool=[3,13,15,19,8,4,1,2,5,10,11,7,6];
   const mainBy={1:[3],2:[2,4,6,8,1,3,5],3:[5],4:[2,4,6,9,10,1,3,5],5:[1],6:[2,4,6,11,12,1,3,5]};
@@ -87,7 +87,7 @@ function makeDemo(){
       sec_eff:subsT.map((t,i)=>[t,v[i],0,(rnd()<0.3&&[2,4,6,8].includes(t))?Math.ceil(rnd()*(t===8?4:8)):0])};
     runes.push(normRune(raw, k<36 ? 1000+Math.floor(k/6) : 0));
   }
-  return {wizard:{name:"Demo-Konto",level:50}, units, runes, demo:true};
+  return {wizard:{name:"Demo account",level:50}, units, runes, demo:true};
 }
 
 /* ---------- state ---------- */
@@ -97,7 +97,7 @@ function setData(d, persist){
   for(const u of d.units){ u.name = monsterName(u.master); u.runes = d.runes.filter(r=>r.unit===u.id).sort((a,b)=>a.slot-b.slot); }
   if(persist){ try{ localStorage.setItem("runenwerk.data", JSON.stringify(d)); }catch(e){} }
   document.getElementById("acctName").textContent = d.wizard.name+" · Lv "+d.wizard.level;
-  const p=document.getElementById("acctPill"); p.textContent = d.demo?"Demo-Daten":d.runes.length+" Runen"; p.className="pill"+(d.demo?" demo":"");
+  const p=document.getElementById("acctPill"); p.textContent = d.demo?"Demo data":d.runes.length+" runes"; p.className="pill"+(d.demo?" demo":"");
   renderAll();
 }
 
@@ -143,7 +143,7 @@ const avgEff = rs => rs.length ? rs.reduce((a,r)=>a+r.eff,0)/rs.length : 0;
 const effClass = e => e>=100?"hi":(e<70?"lo":"mid");
 
 /* ---------- rendering helpers ---------- */
-const runeLoc = r => r.unit ? (unitById.get(r.unit)||{}).name || "Monster" : "Inventar";
+const runeLoc = r => r.unit ? (unitById.get(r.unit)||{}).name || "Monster" : "Inventory";
 function subsHtml(r){
   const lines=[];
   if(r.innate) lines.push(`<span class="note">${esc(STATN[r.innate[0]])} +${r.innate[1]} (innate)</span>`);
@@ -153,7 +153,7 @@ function subsHtml(r){
   return `<div class="subs">${lines.join("")}</div>`;
 }
 const mainTxt = r => `${STATN[r.main[0]]} +${r.main[1]}`;
-const starTxt = r => `${r.stars}★${r.ancient?" antik":""}`;
+const starTxt = r => `${r.stars}★${r.ancient?" ancient":""}`;
 
 function histogram(values, lo, hi, step, label){
   const bins=[]; for(let x=lo;x<hi;x+=step) bins.push({x,n:0});
@@ -165,7 +165,7 @@ function histogram(values, lo, hi, step, label){
   for(let t=0;t<=top;t+=nice){ const y=pt+(H-pt-pb)*(1-t/top); g+=`<line x1="${pl}" x2="${W-8}" y1="${y}" y2="${y}" stroke="var(--line)" stroke-width="1"/><text x="${pl-6}" y="${y+4}" text-anchor="end">${t}</text>`; }
   bins.forEach((b,i)=>{ const h=(H-pt-pb)*b.n/top, x=pl+i*bw; g+=`<rect x="${x+1}" y="${H-pb-h}" width="${Math.max(1,bw-2)}" height="${h}" fill="var(--accent)" rx="2"><title>${b.x}–${b.x+step}${label}: ${b.n}</title></rect>`;
     if(i%2===0) g+=`<text x="${x+bw/2}" y="${H-8}" text-anchor="middle">${b.x}</text>`; });
-  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogramm">${g}</svg>`;
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Histogram">${g}</svg>`;
 }
 
 /* ---------- views ---------- */
@@ -174,25 +174,25 @@ function renderAll(){ renderOverview(); fillRuneFilters(); renderRunes(true); re
 function renderOverview(){
   const R=DB.runes, R12=R.filter(r=>r.level>=12);
   const inv=R.filter(r=>!r.unit);
-  const kp=[["Monster",DB.units.length],["Runen",R.length],["davon Inventar",inv.length],["Ø Effizienz (+12)",pct(avgEff(R12))+" %"],["Runen ≥ 100 %",R12.filter(r=>r.eff>=100).length],["Speed-Subs ≥ 20",R.filter(r=>r.subs.some(s=>s.t===8&&s.v+s.grind>=20)).length]];
+  const kp=[["Monsters",DB.units.length],["Runes",R.length],["In inventory",inv.length],["Avg. efficiency (+12)",pct(avgEff(R12))+"%"],["Runes ≥ 100%",R12.filter(r=>r.eff>=100).length],["Speed subs ≥ 20",R.filter(r=>r.subs.some(s=>s.t===8&&s.v+s.grind>=20)).length]];
   document.getElementById("kpis").innerHTML = kp.map(([l,v])=>`<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
-  document.getElementById("histEff").innerHTML = histogram(R12.map(r=>r.eff),40,125,5," %");
+  document.getElementById("histEff").innerHTML = histogram(R12.map(r=>r.eff),40,125,5,"%");
   const sp=[]; for(const r of R) for(const s of r.subs) if(s.t===8) sp.push(s.v+s.grind);
   document.getElementById("histSpd").innerHTML = histogram(sp,0,34,2," SPD");
   const bySet={}; for(const r of R12){ (bySet[r.set]=bySet[r.set]||[]).push(r); }
   const rows=Object.entries(bySet).sort((a,b)=>b[1].length-a[1].length), mx=Math.max(1,...rows.map(r=>r[1].length));
-  document.getElementById("setBars").innerHTML = rows.map(([s,rs])=>`<div class="barrow"><span>${esc(setName(+s))}</span><div class="track"><div class="fill" style="width:${rs.length/mx*100}%"></div></div><span class="n">${rs.length} · ${pct(avgEff(rs))} %</span></div>`).join("");
+  document.getElementById("setBars").innerHTML = rows.map(([s,rs])=>`<div class="barrow"><span>${esc(setName(+s))}</span><div class="track"><div class="fill" style="width:${rs.length/mx*100}%"></div></div><span class="n">${rs.length} · ${pct(avgEff(rs))}%</span></div>`).join("");
   const top=[...R].sort((a,b)=>b.eff-a.eff).slice(0,8);
-  document.getElementById("topRunes").innerHTML = `<thead><tr><th>Set</th><th>Slot</th><th>Haupt</th><th class="num">Eff.</th><th>Ort</th></tr></thead><tbody>${top.map(r=>`<tr><td>${esc(setName(r.set))}</td><td>${r.slot}</td><td>${esc(mainTxt(r))}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td>${esc(runeLoc(r))}</td></tr>`).join("")}</tbody>`;
+  document.getElementById("topRunes").innerHTML = `<thead><tr><th>Set</th><th>Slot</th><th>Main</th><th class="num">Eff.</th><th>Location</th></tr></thead><tbody>${top.map(r=>`<tr><td>${esc(setName(r.set))}</td><td>${r.slot}</td><td>${esc(mainTxt(r))}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td>${esc(runeLoc(r))}</td></tr>`).join("")}</tbody>`;
 }
 
 let runeShown=100;
 function fillRuneFilters(){
   const sets=[...new Set(DB.runes.map(r=>r.set))].sort((a,b)=>setName(a).localeCompare(setName(b)));
-  document.getElementById("fSet").innerHTML = `<option value="">Alle</option>`+sets.map(s=>`<option value="${s}">${esc(setName(s))}</option>`).join("");
+  document.getElementById("fSet").innerHTML = `<option value="">All</option>`+sets.map(s=>`<option value="${s}">${esc(setName(s))}</option>`).join("");
   const st=Object.entries(STATN).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join("");
-  document.getElementById("fMain").innerHTML = `<option value="">Alle</option>`+st;
-  document.getElementById("fSub").innerHTML = `<option value="">egal</option>`+st;
+  document.getElementById("fMain").innerHTML = `<option value="">All</option>`+st;
+  document.getElementById("fSub").innerHTML = `<option value="">any</option>`+st;
 }
 function renderRunes(reset){
   if(reset) runeShown=100;
@@ -202,9 +202,9 @@ function renderRunes(reset){
   const spd=r=>r.subs.reduce((a,s)=>a+(s.t===8?s.v+s.grind:0),0)+(r.innate&&r.innate[0]===8?r.innate[1]:0);
   const key={eff:r=>r.eff,effMax:r=>r.effMax,spd,lvl:r=>r.level}[so];
   L.sort((a,b)=>key(b)-key(a));
-  document.getElementById("runeCount").textContent = L.length+" Runen";
+  document.getElementById("runeCount").textContent = L.length+" runes";
   const rows=L.slice(0,runeShown).map(r=>`<tr><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="num">${r.slot}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${esc(mainTxt(r))}</td><td>${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td>${esc(runeLoc(r))}</td></tr>`).join("");
-  document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th class="num">Slot</th><th>Stufe</th><th>Hauptwert</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th>Ort</th></tr></thead><tbody>${rows||`<tr><td colspan="8" class="empty">Keine Runen für diese Filter.</td></tr>`}</tbody>`;
+  document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th class="num">Slot</th><th>Level</th><th>Main stat</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th>Location</th></tr></thead><tbody>${rows||`<tr><td colspan="8" class="empty">No runes match these filters.</td></tr>`}</tbody>`;
   document.getElementById("moreRunes").hidden = L.length<=runeShown;
 }
 
@@ -212,9 +212,9 @@ function renderMonsters(){
   const q=document.getElementById("mSearch").value.trim().toLowerCase(), st=document.getElementById("mStars").value, only=document.getElementById("mRuned").checked;
   const L=DB.units.filter(u=>(!q||u.name.toLowerCase().includes(q))&&(!st||(st==="4"?u.stars<=4:u.stars==st))&&(!only||u.runes.length));
   const rows=L.map(u=>({u,s:statsOf(u,u.runes),e:avgEff(u.runes)})).sort((a,b)=>b.s[3]-a.s[3]);
-  document.getElementById("monTable").innerHTML = `<thead><tr><th>Monster</th><th>★ / Lv</th>${VL.map(l=>`<th class="num">${l}</th>`).join("")}<th>Sets</th><th class="num">Ø Eff.</th></tr></thead><tbody>${
+  document.getElementById("monTable").innerHTML = `<thead><tr><th>Monster</th><th>★ / Lv</th>${VL.map(l=>`<th class="num">${l}</th>`).join("")}<th>Sets</th><th class="num">Avg. eff.</th></tr></thead><tbody>${
     rows.map(({u,s,e})=>`<tr class="click" data-unit="${u.id}" tabindex="0"><td><span class="el el${u.el}" title="${esc(ELEM[u.el]||"")}"></span>${esc(u.name)}</td><td>${u.stars}★ ${u.level}</td>${[0,1,2,3,4,5,6,7].map(i=>`<td class="num">${fmt(s[i])}${i>=4&&i!==7?"%":i===7?"%":""}</td>`).join("")}<td>${completedSets(u.runes).map(x=>`<span class="setchip">${esc(setName(x))}</span>`).join(" ")||"–"}</td><td class="num eff ${effClass(e)}">${u.runes.length?pct(e):"–"}</td></tr>`).join("")
-    || `<tr><td colspan="12" class="empty">Keine Monster für diese Filter.</td></tr>`}</tbody>`;
+    || `<tr><td colspan="12" class="empty">No monsters match these filters.</td></tr>`}</tbody>`;
 }
 
 /* ---------- optimizer UI ---------- */
@@ -230,8 +230,8 @@ function fillOptimizer(){
   const mk=(id,prefix,keys,attrs)=>document.getElementById(id).innerHTML = keys.map((k,i)=>`<div class="field"><label for="${prefix}${k}">${attrs.labels[i]}</label><input id="${prefix}${k}" type="number" step="${attrs.step}" min="0" value="${attrs.val(k)}"></div>`).join("");
   mk("oMins","min_",VK,{labels:VL,step:1,val:()=>""});
   mk("oWeights","w_",[...VK,"eff"],{labels:[...VL,"Eff."],step:0.1,val:k=>PRESETS.dmg[k]});
-  mk("oTowers","t_",["hp","atk","def","spd","cd"],{labels:["HP","ATK","DEF","SPD","KS"],step:1,val:()=>0});
-  const setOpts=`<option value="">– beliebig –</option>`+Object.entries(SETS).filter(([,v])=>v[1]>0).sort((a,b)=>a[1][0].localeCompare(b[1][0])).map(([k,v])=>`<option value="${k}">${esc(v[0])} (${v[1]})</option>`).join("");
+  mk("oTowers","t_",["hp","atk","def","spd","cd"],{labels:["HP","ATK","DEF","SPD","CRI Dmg"],step:1,val:()=>0});
+  const setOpts=`<option value="">– any –</option>`+Object.entries(SETS).filter(([,v])=>v[1]>0).sort((a,b)=>a[1][0].localeCompare(b[1][0])).map(([k,v])=>`<option value="${k}">${esc(v[0])} (${v[1]})</option>`).join("");
   ["oSet1","oSet2","oSet3"].forEach(id=>document.getElementById(id).innerHTML=setOpts);
   document.querySelectorAll(".chips[data-slot]").forEach(el=>{
     const s=+el.dataset.slot, opts={2:[2,4,6,8,1,3,5],4:[2,4,6,9,10,1,3,5],6:[2,4,6,11,12,1,3,5]}[s];
@@ -245,7 +245,7 @@ function fillOptimizer(){
 function renderUnitList(){
   const q=document.getElementById("oSearch").value.trim().toLowerCase();
   const L=DB.units.filter(u=>!q||u.name.toLowerCase().includes(q)).sort((a,b)=>(b.stars-a.stars)||a.name.localeCompare(b.name));
-  document.getElementById("oUnit").innerHTML = L.map(u=>`<option value="${u.id}" ${selUnit&&selUnit.id===u.id?"selected":""}>${esc(u.name)} · ${u.stars}★ ${u.level}${u.runes.length?"":" · ohne Runen"}</option>`).join("");
+  document.getElementById("oUnit").innerHTML = L.map(u=>`<option value="${u.id}" ${selUnit&&selUnit.id===u.id?"selected":""}>${esc(u.name)} · ${u.stars}★ ${u.level}${u.runes.length?"":" · no runes"}</option>`).join("");
 }
 function statCells(v, ref){
   return VL.map((l,i)=>{ const d=ref?v[i]-ref[i]:0, ds=ref&&Math.round(d)!==0?`<span class="${d>0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:"";
@@ -255,7 +255,7 @@ function towersVal(){ const o={}; for(const k of ["hp","atk","def","spd","cd"]) 
 function selectUnit(id){
   selUnit=unitById.get(+id); if(!selUnit) return; renderUnitList();
   const u=selUnit, s=statsOf(u,u.runes,towersVal());
-  document.getElementById("curBuild").innerHTML = `<div class="buildhead"><span class="el el${u.el}"></span><strong style="font:700 20px var(--f-display)">${esc(u.name)}</strong><span class="note">Aktueller Build · ${u.runes.length}/6 Runen · Ø ${pct(avgEff(u.runes))} % · ${completedSets(u.runes).map(setName).join(" + ")||"keine Sets"}</span></div><div class="statline">${statCells(s)}</div>`;
+  document.getElementById("curBuild").innerHTML = `<div class="buildhead"><span class="el el${u.el}"></span><strong style="font:700 20px var(--f-display)">${esc(u.name)}</strong><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><div class="statline">${statCells(s)}</div>`;
   document.getElementById("results").innerHTML = "";
 }
 function readOptions(){
@@ -296,15 +296,15 @@ function runOptimizer(ev){
   const status=document.getElementById("oStatus"), prog=document.getElementById("oProg");
   document.getElementById("oRun").disabled=true; document.getElementById("oStop").disabled=false;
   const t0=performance.now(); prog.style.width="0";
-  status.textContent=`Suche läuft · ${cands.map(c=>c.length).join(" / ")} Kandidaten je Slot`;
+  status.textContent=`Searching · ${cands.map(c=>c.length).join(" / ")} candidates per slot`;
   worker.onmessage=(m)=>{
     const d=m.data;
-    if(d.type==="progress"){ prog.style.width=(d.p*100)+"%"; status.textContent=`Suche läuft · ${fmt(d.visited)} Builds geprüft`; }
-    else if(d.type==="tick"){ status.textContent=`Suche läuft · ${fmt(d.visited)} Builds geprüft`; }
+    if(d.type==="progress"){ prog.style.width=(d.p*100)+"%"; status.textContent=`Searching · ${fmt(d.visited)} builds checked`; }
+    else if(d.type==="tick"){ status.textContent=`Searching · ${fmt(d.visited)} builds checked`; }
     else if(d.type==="done"){
       prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
-      const secs=((performance.now()-t0)/1000).toFixed(1).replace(".",",");
-      status.textContent = d.top.length ? `${d.top.length} Builds gefunden · ${fmt(d.visited)} vollständig geprüft · ${secs} s` : (d.empty?"Für mindestens einen Slot gibt es keine passende Rune. Lockere Hauptwert- oder Set-Vorgaben.":"Kein Build erfüllt alle Vorgaben. Senke Mindestwerte oder erlaube mehr Sets.");
+      const secs=((performance.now()-t0)/1000).toFixed(1);
+      status.textContent = d.top.length ? `${d.top.length} builds found · ${fmt(d.visited)} fully checked · ${secs}s` : (d.empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
       renderResults(d.top, base); worker.terminate(); worker=null;
     }
   };
@@ -315,9 +315,9 @@ function renderResults(top, base){
   document.getElementById("results").innerHTML = top.map((b,i)=>{
     const rs=b.ids.map(id=>runeById.get(id)).sort((a,c)=>a.slot-c.slot);
     const moved=rs.filter(r=>r.unit!==u.id).length;
-    return `<article class="build${i===0?" best":""}"><div class="buildhead"><span class="rank">#${i+1}</span><span>${b.sets.map(setName).join(" + ")||"keine Sets"}</span><span class="note">Ø Eff. ${pct(avgEff(rs))} % · Punkte ${b.sc.toFixed(1).replace(".",",")} · ${moved?moved+" Runen wechseln":"keine Änderung"}</span></div>
+    return `<article class="build${i===0?" best":""}"><div class="buildhead"><span class="rank">#${i+1}</span><span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · score ${b.sc.toFixed(1)} · ${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}</span></div>
       <div class="statline">${statCells(b.v,cur)}</div>
-      <div class="runelist">${rs.map(r=>`<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"bereits ausgerüstet":"von: "+esc(runeLoc(r))} · ${pct(r.eff)} %</span></div>`).join("")}</div></article>`;
+      <div class="runelist">${rs.map(r=>`<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%</span></div>`).join("")}</div></article>`;
   }).join("");
 }
 
@@ -336,8 +336,8 @@ async function loadFile(file){
     const txt=await file.text(); const raw=JSON.parse(txt);
     setData(sanitize(raw), true); showTab("overview");
   }catch(err){
-    const p=document.getElementById("acctPill"); p.textContent="Datei nicht lesbar"; p.className="pill";
-    document.querySelector("#drop p").textContent = "Die Datei konnte nicht gelesen werden: "+err.message+" Bitte die .json-Datei aus dem Ordner des SW Exporters wählen.";
+    const p=document.getElementById("acctPill"); p.textContent="File not readable"; p.className="pill";
+    document.querySelector("#drop p").textContent = "The file could not be read: "+err.message+" Please pick the .json file from your SW Exporter folder.";
   }
 }
 document.getElementById("fileIn").addEventListener("change",e=>{ if(e.target.files[0]) loadFile(e.target.files[0]); });
@@ -362,15 +362,15 @@ document.getElementById("oWeights").addEventListener("input",()=>{ document.getE
 document.getElementById("oTowers").addEventListener("input",()=>selUnit&&selectUnit(selUnit.id));
 document.getElementById("optForm").addEventListener("click",e=>{ const b=e.target.closest(".chip"); if(b) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed")!=="true")); });
 document.getElementById("optForm").addEventListener("submit",runOptimizer);
-document.getElementById("oStop").addEventListener("click",()=>{ if(worker){worker.terminate(); worker=null;} document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true; document.getElementById("oStatus").textContent="Abgebrochen."; });
+document.getElementById("oStop").addEventListener("click",()=>{ if(worker){worker.terminate(); worker=null;} document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true; document.getElementById("oStatus").textContent="Cancelled."; });
 
 /* ---------- monster detail ---------- */
-const AREA_DE = {General:"überall", Dungeon:"in Dungeons", Arena:"in der Arena", Guild:"in Gildeninhalten", Element:"für Element"};
-const STAT_DE = {"Attack Power":"ATK", "Defense":"DEF", "HP":"HP", "Attack Speed":"SPD", "Critical Rate":"Krit-Rate", "Critical DMG":"Krit-Schaden", "Resistance":"RES", "Accuracy":"ACC"};
+const AREA_EN = {General:"in all content", Dungeon:"in dungeons", Arena:"in Arena", Guild:"in guild content", Element:"for element"};
+const STAT_EN = {"Attack Power":"ATK", "Defense":"DEF", "HP":"HP", "Attack Speed":"SPD", "Critical Rate":"CRI Rate", "Critical DMG":"CRI Dmg", "Resistance":"RES", "Accuracy":"ACC"};
 function leaderText(ls){
   if(!ls) return null;
-  const area = ls.area==="Element" && ls.element ? `für ${ls.element}-Monster` : (AREA_DE[ls.area]||ls.area);
-  return `${STAT_DE[ls.stat]||ls.stat} +${ls.amount}% ${area}`;
+  const area = ls.area==="Element" && ls.element ? `for ${ls.element} monsters` : (AREA_EN[ls.area]||ls.area);
+  return `${STAT_EN[ls.stat]||ls.stat} +${ls.amount}% ${area}`;
 }
 function imgTag(folder, file, alt, cls){
   if(!file) return "";
@@ -382,13 +382,13 @@ function skillsBlock(skills){
         ${imgTag("skills",sk.icon,sk.name,"simg")}
         <div style="min-width:0">
           <div class="skhead"><strong>${esc(sk.name)}</strong>
-            <span class="note">Skill ${sk.slot}${sk.passive?" · passiv":""}${sk.cooltime?` · Abklingzeit ${sk.cooltime}`:""}${lv!=null?` · Stufe ${lv}/${sk.maxLevel}`:` · max. Stufe ${sk.maxLevel}`}</span></div>
+            <span class="note">Skill ${sk.slot}${sk.passive?" · passive":""}${sk.cooltime?` · cooldown ${sk.cooltime}`:""}${lv!=null?` · level ${lv}/${sk.maxLevel}`:` · max level ${sk.maxLevel}`}</span></div>
           <p>${esc(sk.description)}</p>
-          ${sk.multiplier?`<p class="note">Multiplikator: ${esc(sk.multiplier)}</p>`:""}
-          ${sk.levels.length?`<p class="note">Skill-Ups: ${sk.levels.map((t,i)=>`<span class="${lv!=null&&i<lv-1?"lvdone":""}">${esc(t)}</span>`).join(" · ")}</p>`:""}
+          ${sk.multiplier?`<p class="note">Multiplier: ${esc(sk.multiplier)}</p>`:""}
+          ${sk.levels.length?`<p class="note">Skill-ups: ${sk.levels.map((t,i)=>`<span class="${lv!=null&&i<lv-1?"lvdone":""}">${esc(t)}</span>`).join(" · ")}</p>`:""}
         </div>
       </div>`).join("")}</div>`
-      : `<p class="note">${MONSTERS.size?"Für dieses Monster sind keine Skills hinterlegt.":"Skill-Daten werden beim ersten SWARFARM-Abgleich geladen."}</p>`}
+      : `<p class="note">${MONSTERS.size?"No skills are listed for this monster.":"Skill data loads with the first SWARFARM sync."}</p>`}
     </div>`;
 }
 function showMonster(id){
@@ -406,18 +406,18 @@ function showMonster(id){
       ${m?imgTag("monsters",m.image,u.name,"mimg"):""}
       <div class="mtitle">
         <h2 id="monTitle"><span class="el el${u.el}"></span>${esc(u.name)}</h2>
-        <p class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Level ${u.level}${m&&m.archetype?" · "+esc(m.archetype):""}${m&&m.natStars?" · natürlich "+m.natStars+"★":""}</p>
+        <p class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Level ${u.level}${m&&m.archetype?" · "+esc(m.archetype):""}${m&&m.natStars?" · natural "+m.natStars+"★":""}</p>
         ${ls?`<p><span class="pill">Leader</span> ${esc(ls)}</p>`:""}
       </div>
     </div>
-    <div><h3>Werte</h3>
+    <div><h3>Stats</h3>
       <div class="statline">${VL.map((l,i)=>`<div class="stat"><b>${l}</b>${fmt(s[i])}${i>=4?"%":""}<span class="note"> / ${fmt(base[i])}${i>=4?"%":""}</span></div>`).join("")}</div>
-      <p class="note" style="margin-top:4px">Mit Runen und Artefakten / Grundwert. ${u.runes.length}/6 Runen, Ø ${pct(avgEff(u.runes))} %, ${completedSets(u.runes).map(setName).join(" + ")||"keine Sets"}.</p>
+      <p class="note" style="margin-top:4px">With runes and artifacts / base. ${u.runes.length}/6 runes, avg. ${pct(avgEff(u.runes))}%, ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}.</p>
     </div>
     ${skillsBlock(skills)}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <button class="btn primary" type="button" id="monOpt">Im Optimizer öffnen</button>
-      <button class="btn" type="button" id="monClose2">Schließen</button>
+      <button class="btn primary" type="button" id="monOpt">Open in optimizer</button>
+      <button class="btn" type="button" id="monClose2">Close</button>
     </div>`;
   document.getElementById("monOpt").onclick=()=>{ dlg.close(); openUnit(u.id); };
   document.getElementById("monClose2").onclick=()=>dlg.close();
@@ -437,9 +437,9 @@ async function loadGameData(){
     SKILLS_BY_C2U = new Map(skills.map(s=>[s.com2usId,s])); SKILLS_BY_ID = new Map(skills.map(s=>[s.id,s]));
     try{ META = await get("data/meta.json"); }catch(e){}
     try{ EFFECTS = await get("data/effects.json"); }catch(e){ EFFECTS = []; }
-  }catch(e){ console.info("SWARFARM-Daten noch nicht vorhanden, nutze Fallback-Namen.", e.message); }
+  }catch(e){ console.info("SWARFARM data not available yet, using fallback names.", e.message); }
   const src=document.getElementById("dataSource");
-  if(src) src.textContent = META ? `Monster- und Skill-Daten: SWARFARM, Stand ${new Date(META.syncedAt).toLocaleDateString("de-DE")}.` : "Monsternamen: SW-Exporter-Mapping und SWARFARM. Skill-Daten folgen nach dem ersten Daten-Abgleich.";
+  if(src) src.textContent = META ? `Monster and skill data: SWARFARM, updated ${new Date(META.syncedAt).toLocaleDateString("en-US",{year:"numeric",month:"short",day:"numeric"})}.` : "Monster names: SW Exporter mapping and SWARFARM. Skill data follows after the first sync.";
 }
 (async function(){
   await loadGameData();
