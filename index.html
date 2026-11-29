@@ -141,7 +141,10 @@
           <legend>Rune pool</legend>
           <label class="check"><input type="checkbox" id="oOthers" checked> allow runes from other monsters</label>
           <label class="check"><input type="checkbox" id="oOnly12" checked> only runes +12 and up</label>
-          <div class="field"><label for="oDepth">Search depth</label><select id="oDepth"><option value="25">Fast (25 per slot)</option><option value="45" selected>Normal (45 per slot)</option><option value="80">Thorough (80 per slot)</option></select></div>
+          <div class="field"><label for="oDepth">Search depth</label><select id="oDepth"><option value="25">Fast (25 per slot)</option><option value="45">Normal (45 per slot)</option><option value="80">Thorough (80 per slot)</option><option value="150">Deep (150 per slot)</option><option value="0" selected>Limitless (every rune)</option></select></div>
+          <label class="check" title="A rune is dominated when another rune of the same set in the same slot is at least as good in every stat that matters for this search."><input type="checkbox" id="oDominated" checked> exclude dominated runes</label>
+          <label class="check"><input type="checkbox" id="oSim15"> simulate +15 (main stat at max)</label>
+          <div class="field"><label for="oTop">Results</label><select id="oTop"><option value="10">Top 10</option><option value="20" selected>Top 20</option><option value="50">Top 50</option></select></div>
           <details><summary class="note">Tower bonuses (optional, %)</summary><div class="statgrid" id="oTowers" style="margin-top:8px"></div></details>
         </fieldset>
         <fieldset>
@@ -160,6 +163,7 @@
           <button class="btn primary" id="oRun" type="submit">Optimize</button>
           <button class="btn" id="oStop" type="button" disabled>Cancel</button>
           <div class="progress"><div id="oProg"></div></div>
+          <span class="note" id="oCombos"></span>
           <span class="note" id="oStatus">Pick a monster and start the search.</span>
         </div>
       </form>
