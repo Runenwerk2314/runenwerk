@@ -3,7 +3,7 @@
 // Goals "dmg", "avg", "ehp", "ehpb" are nonlinear. They run several weighted searches whose weights
 // follow the goal's gradient (plus variations), then rank every build found by the real goal value.
 self.onmessage = (e)=>{
-  const {base, cands, setBonus, setNeed, reqSets, noBroken, mins, w, norm, wEff, topK, INT, goal="lin", cap=[], dmg=null} = e.data;
+  const {base, cands, setBonus, setNeed, reqSets, noBroken, mins, maxs=[], w, norm, wEff, topK, INT, goal="lin", cap=[], dmg=null} = e.data;
   const CAP=100, lin = goal==="lin", n=6;
   const mult = dmg ? new Function("a","d","h","s","return "+dmg.expr) : null;
   const goalVal = v=>{
@@ -46,6 +46,7 @@ self.onmessage = (e)=>{
         const v=new Float64Array(8); for(let k=0;k<8;k++) v[k]=base[k]+acc[k];
         for(const s of d){ const b=setBonus[s]; if(b) for(let k=0;k<8;k++) v[k]+=b[k]; }
         for(let k=0;k<8;k++) if(mins[k]!==null && v[k]<mins[k]) return;
+        for(let k=0;k<8;k++) if(maxs[k]!=null && v[k]>maxs[k]) return;
         let sc=partSc; for(const s of d) sc+=bonusScore(s); sc-=overPenalty(v);
         if(sc>bestSc){ bestSc=sc; best={v:Array.from(v), sets:d}; } };
       if(intang>0){ tryC(cnt); for(const s in cnt){ cnt[s]++; tryC(cnt); cnt[s]--; } for(const s in need){ if(!(s in cnt)){ cnt[s]=1; tryC(cnt); delete cnt[s]; } } }
@@ -66,6 +67,7 @@ self.onmessage = (e)=>{
       if(missing - (intang>0?1:0) > n-d) return;
       if(top.length===topK && partN+remMax[d]+setUB+capUB(d) <= floor) return;
       for(let k=0;k<8;k++) if(mins[k]!==null && base[k]+acc[k]+remStat[k][d]+setUBstat[k] < mins[k]) return;
+      for(let k=0;k<8;k++) if(maxs[k]!=null && base[k]+acc[k] > maxs[k]) return; // runes only add stats
       const list=C[d];
       for(let j=0;j<list.length;j++){
         const c=list[j];

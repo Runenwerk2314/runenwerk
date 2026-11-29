@@ -228,7 +228,7 @@ const PRESETS = {
 let selUnit=null, worker=null;
 function fillOptimizer(){
   const mk=(id,prefix,keys,attrs)=>document.getElementById(id).innerHTML = keys.map((k,i)=>`<div class="field"><label for="${prefix}${k}">${attrs.labels[i]}</label><input id="${prefix}${k}" type="number" step="${attrs.step}" min="0" value="${attrs.val(k)}"></div>`).join("");
-  mk("oMins","min_",VK,{labels:VL,step:1,val:()=>""});
+  document.getElementById("oMins").innerHTML = VK.map((k,i)=>`<div class="field mmfield"><label for="min_${k}">${VL[i]}</label><div class="mmrow"><input id="min_${k}" type="number" step="1" min="0" placeholder="min" aria-label="${VL[i]} minimum"><span aria-hidden="true">–</span><input id="max_${k}" type="number" step="1" min="0" placeholder="max" aria-label="${VL[i]} maximum"></div></div>`).join("");
   mk("oWeights","w_",[...VK,"eff"],{labels:[...VL,"Eff."],step:0.1,val:k=>PRESETS.dmg[k]});
   mk("oTowers","t_",["hp","atk","def","spd","cd"],{labels:["HP","ATK","DEF","SPD","CRI Dmg"],step:1,val:()=>0});
   const setOpts=`<option value="">– any –</option>`+Object.entries(SETS).filter(([,v])=>v[1]>0).sort((a,b)=>a[1][0].localeCompare(b[1][0])).map(([k,v])=>`<option value="${k}">${esc(v[0])} (${v[1]})</option>`).join("");
@@ -368,7 +368,7 @@ function readOptions(){
   const sets=["oSet1","oSet2","oSet3"].map(id=>+document.getElementById(id).value).filter(Boolean);
   const mains={}; document.querySelectorAll(".chips[data-slot]").forEach(el=>{ const on=[...el.querySelectorAll('[aria-pressed="true"]')].map(b=>+b.dataset.t); if(on.length) mains[el.dataset.slot]=on; });
   return { sets, noBroken:document.getElementById("oNoBroken").checked, mains,
-    mins:VK.map(k=>num("min_"+k)), weights:VK.map(k=>+document.getElementById("w_"+k).value||0), wEff:+document.getElementById("w_eff").value||0,
+    mins:VK.map(k=>num("min_"+k)), maxs:VK.map(k=>num("max_"+k)), weights:VK.map(k=>+document.getElementById("w_"+k).value||0), wEff:+document.getElementById("w_eff").value||0,
     others:document.getElementById("oOthers").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, towers:towersVal(), goal:document.getElementById("oGoal").value };
 }
 
@@ -392,6 +392,7 @@ function runOptimizer(ev){
   const restrictToSets = fill>=6; // all six slots are claimed by required sets
   const pool=DB.runes.filter(r=>(o.others||!r.unit||r.unit===u.id)&&(!o.only12||r.level>=12)&&(!restrictToSets||needSets.has(r.set)||r.set===INTANGIBLE)&&(!o.mains[r.slot]||o.mains[r.slot].includes(r.main[0])));
   const minIdx=o.mins.map((m,i)=>m!==null?i:-1).filter(i=>i>=0);
+  const maxIdx=o.maxs.map((m,i)=>m!==null?i:-1).filter(i=>i>=0);
   const cands=[1,2,3,4,5,6].map(slot=>{
     const L=pool.filter(r=>r.slot===slot).map(r=>({r, v:Array.from(runeVec(r,u.base))}));
     const sc=c=>{ let s=0; for(let k=0;k<8;k++) s+=o.weights[k]*c.v[k]/norm[k]; return s + o.wEff*c.r.eff/100; };
@@ -399,6 +400,7 @@ function runOptimizer(ev){
     const take=(arr,n)=>arr.slice(0,n).forEach(c=>keep.set(c.r.id,c));
     take([...L].sort((a,b)=>sc(b)-sc(a)), o.depth);
     for(const k of minIdx) take([...L].sort((a,b)=>b.v[k]-a.v[k]), Math.ceil(o.depth/2));
+    for(const k of maxIdx) take([...L].sort((a,b)=>a.v[k]-b.v[k]||sc(b)-sc(a)), Math.ceil(o.depth/2));
     for(const s of needSets) take([...L].filter(c=>c.r.set===s).sort((a,b)=>sc(b)-sc(a)), Math.ceil(o.depth/2));
     return [...keep.values()].map(c=>({i:c.r.id, set:c.r.set, v:c.v, eff:c.r.eff}));
   });
@@ -421,7 +423,7 @@ function runOptimizer(ev){
       lastTop=d.top; lastGoal=o.goal; renderResults(d.top); worker.terminate(); worker=null;
     }
   };
-  worker.postMessage({base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, w:o.weights, norm, wEff:o.wEff, topK:20, INT:INTANGIBLE,
+  worker.postMessage({base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, maxs:o.maxs, w:o.weights, norm, wEff:o.wEff, topK:20, INT:INTANGIBLE,
     goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null});
 }
 let lastTop=null, lastGoal="lin";

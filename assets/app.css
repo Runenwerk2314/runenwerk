@@ -203,3 +203,7 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .metrics{margin-top:6px}
 .metrics .stat{background:var(--accent-soft)}
 .statline.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.statgrid.mmgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px}
+.mmrow{display:flex;align-items:center;gap:6px}
+.mmrow input{width:100%;min-width:0}
+.mmrow span{color:var(--muted)}
