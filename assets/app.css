@@ -225,3 +225,11 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .nickrow label{font:600 11px var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .nickrow input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:8px;background:var(--sunk);color:var(--fg);width:180px}
 .nickrow .note{flex-basis:100%}
+.artpanel{display:grid;gap:10px;padding:12px 14px}
+.arthead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.arthead h3{margin:0;font:600 15px var(--f-display);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.artrows{display:flex;flex-wrap:wrap;gap:8px 28px}
+.artrows .slotrow{display:flex;align-items:center;gap:10px}
+.artrows .lbl{min-width:0}
+.artlist .acard{border-style:dashed}
+.artlist .acard.moved{border-style:solid}

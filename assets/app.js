@@ -49,10 +49,16 @@ function normRune(r, unitId){
   return {id:r.rune_id, slot:r.slot_no, set:r.set_id, stars, ancient:r.class>10, grade:r.rank%10, level:r.upgrade_curr,
     main, innate, subs, unit:unitId||0, eff, effMax: eff + open*0.2/2.8*100};
 }
+// only what the optimizer needs: kind (1 element, 2 archetype), element / archetype (98 = any), main stat, substats, owner
+function normArt(a, unitId){
+  return {id:a.rid, kind:a.type, el:a.attribute, style:a.unit_style, main:[a.pri_effect[0], a.pri_effect[1]], subs:(a.sec_effects||[]).map(x=>[x[0],x[1]]), unit:unitId||0};
+}
 function sanitize(raw){
   if(!raw || !Array.isArray(raw.unit_list) || !Array.isArray(raw.runes)) throw new Error("This does not look like a SW Exporter JSON (unit_list or runes is missing).");
-  const units=[], runes=[];
+  const units=[], runes=[], arts=[], seen=new Set();
+  const addArt=(a,unitId)=>{ if(!a||seen.has(a.rid)||!a.pri_effect) return; seen.add(a.rid); arts.push(normArt(a,unitId)); };
   for(const u of raw.unit_list){
+    for(const a of (u.artifacts||[])) addArt(a, u.unit_id);
     const art={hp:0,atk:0,def:0};
     for(const a of (u.artifacts||[])){ const t=a.pri_effect&&a.pri_effect[0], v=a.pri_effect?a.pri_effect[1]:0; if(t===100)art.hp+=v; if(t===101)art.atk+=v; if(t===102)art.def+=v; }
     units.push({id:u.unit_id, master:u.unit_master_id, name:monsterName(u.unit_master_id), el:u.attribute, stars:u.class, level:u.unit_level,
@@ -61,8 +67,9 @@ function sanitize(raw){
     for(const r of (u.runes||[])) runes.push(normRune(r, u.unit_id));
   }
   for(const r of raw.runes) runes.push(normRune(r, 0));
+  for(const a of (raw.artifacts||[])) addArt(a, a.occupied_id||0);
   const w = raw.wizard_info||{};
-  return {wizard:{name:w.wizard_name||"Unknown", level:w.wizard_level||0}, units, runes, demo:false};
+  return {wizard:{name:w.wizard_name||"Unknown", level:w.wizard_level||0}, units, runes, arts, demo:false};
 }
 
 /* ---------- demo account (synthetic, clearly marked) ---------- */
@@ -87,13 +94,13 @@ function makeDemo(){
       sec_eff:subsT.map((t,i)=>[t,v[i],0,(rnd()<0.3&&[2,4,6,8].includes(t))?Math.ceil(rnd()*(t===8?4:8)):0])};
     runes.push(normRune(raw, k<36 ? 1000+Math.floor(k/6) : 0));
   }
-  return {wizard:{name:"Demo account",level:50}, units, runes, demo:true};
+  return {wizard:{name:"Demo account",level:50}, units, runes, arts:[], demo:true};
 }
 
 /* ---------- state ---------- */
-let DB=null; let runeById=new Map(), unitById=new Map();
+let DB=null; let runeById=new Map(), unitById=new Map(), artById=new Map();
 function setData(d, persist){
-  DB=d; runeById=new Map(d.runes.map(r=>[r.id,r])); unitById=new Map(d.units.map(u=>[u.id,u]));
+  DB=d; runeById=new Map(d.runes.map(r=>[r.id,r])); unitById=new Map(d.units.map(u=>[u.id,u])); artById=new Map((d.arts||[]).map(a=>[a.id,a]));
   for(const u of d.units){ u.runes = d.runes.filter(r=>r.unit===u.id).sort((a,b)=>a.slot-b.slot); }
   applyNames(d);
   if(persist){ try{ localStorage.setItem("runenwerk.data", JSON.stringify(d)); }catch(e){} }
@@ -131,9 +138,9 @@ function setBonusVec(setId, base){
   if(b.cr) v[4]=b.cr; if(b.cd) v[5]=b.cd; if(b.res) v[6]=b.res; if(b.acc) v[7]=b.acc;
   return v;
 }
-function baseVec(u, towers){
-  const b=u.base, t=towers||{};
-  return Float64Array.from([b.hp*(1+(t.hp||0)/100)+u.art.hp, b.atk*(1+(t.atk||0)/100)+u.art.atk, b.def*(1+(t.def||0)/100)+u.art.def,
+function baseVec(u, towers, noArt){
+  const b=u.base, t=towers||{}, ar=noArt?{hp:0,atk:0,def:0}:u.art;
+  return Float64Array.from([b.hp*(1+(t.hp||0)/100)+ar.hp, b.atk*(1+(t.atk||0)/100)+ar.atk, b.def*(1+(t.def||0)/100)+ar.def,
     b.spd*(1+(t.spd||0)/100), b.cr, b.cd+(t.cd||0), b.res, b.acc]);
 }
 /* completed sets, intangible counts as one piece for whichever set it completes best */
@@ -346,24 +353,113 @@ function dmgSkills(u){
   return unitSkillList(u).map(({s,lv})=>{ const c=compileMult(s); return c?{...c, sk:s, hits:Math.max(1,s.hits||1), su:skillUpDmg(s,lv)}:null; }).filter(Boolean);
 }
 const DEF_K=(def)=>1142+3.572*def;   // inverse of the defense factor 1000/(1142+3.572*DEF), times 1000
-function metricsOf(v, g){
+// ap: artifact effects {cd, add:[HP,ATK,DEF,SPD]} in %. CRI Dmg lines join the crit term, "additional damage by X% of a stat"
+// is added per hit. It ignores enemy DEF, so it is scaled to these before-DEF numbers with the factor for enemy DEF 1000.
+const ADD_K=DEF_K(1000)/1000;
+function metricsOf(v, g, ap){
   const ehp=v[0]*DEF_K(v[2])/1000, ehpb=v[0]*DEF_K(v[2]*0.3)/1000;
   if(!g) return {ehp, ehpb, dmg:null, avg:null};
-  const m=g.fn(v[1],v[2],v[0],v[3])*g.hits, cr=Math.min(v[4],CAP)/100;
-  return {ehp, ehpb, dmg: g.fixed?m:m*(1+g.su+v[5]/100), avg: g.fixed?m:m*(1+g.su+cr*v[5]/100)};
+  const m=g.fn(v[1],v[2],v[0],v[3])*g.hits, cr=Math.min(v[4],CAP)/100, cdA=ap?ap.cd:0;
+  const add=ap?g.hits*ADD_K*(ap.add[0]*v[0]+ap.add[1]*v[1]+ap.add[2]*v[2]+ap.add[3]*v[3])/100:0;
+  return {ehp, ehpb, dmg: g.fixed?m+add:m*(1+g.su+(v[5]+cdA)/100)+add, avg: g.fixed?m+add:m*(1+g.su+cr*(v[5]+cdA)/100)+add};
 }
+/* ---------- artifacts ---------- */
+const ARCH_CODE={Attack:1,Defense:2,HP:3,Support:4};
+const ART_MAIN={100:["HP",0,1500],101:["ATK",1,100],102:["DEF",2,100]};   // name, stat index, value at +15
+const ART_CHOICE={hp:100,atk:101,def:102};
+const ART_EFF={206:"SPD Up effect +{}%",210:"Bomb DMG +{}%",214:"CRIT DMG received −{}%",215:"Life Drain +{}%",
+  218:"Add. DMG {}% of HP",219:"Add. DMG {}% of ATK",220:"Add. DMG {}% of DEF",221:"Add. DMG {}% of SPD",
+  222:"CRIT DMG +{}% (enemy HP high)",223:"CRIT DMG +{}% (enemy HP low)",224:"1-target CRIT DMG +{}% (own turn)",
+  225:"Counter / co-op DMG +{}%",226:"ATK/DEF Up effect +{}%",
+  300:"DMG to Fire +{}%",301:"DMG to Water +{}%",302:"DMG to Wind +{}%",303:"DMG to Light +{}%",304:"DMG to Dark +{}%",
+  305:"DMG from Fire −{}%",306:"DMG from Water −{}%",307:"DMG from Wind −{}%",308:"DMG from Light −{}%",309:"DMG from Dark −{}%",
+  400:"S1 CRIT DMG +{}%",401:"S2 CRIT DMG +{}%",402:"S3 CRIT DMG +{}%",403:"S4 CRIT DMG +{}%",
+  404:"S1 Recovery +{}%",405:"S2 Recovery +{}%",406:"S3 Recovery +{}%",407:"S1 ACC +{}%",408:"S2 ACC +{}%",409:"S3 ACC +{}%",
+  410:"S3/S4 CRIT DMG +{}%",411:"First attack CRIT DMG +{}%"};
+const artEffTxt = ([t,v]) => (ART_EFF[t]||("Effect "+t+" {}")).replace("{}", +(+v).toFixed(1));
+// effects that raise damage for skill g (null or generic = no skill chosen). Line 222/223 depend on the enemy's HP: the larger one counts.
+function artParams(a, g){
+  const p={cd:0, add:[0,0,0,0]}; if(!a||!a.subs) return p;
+  const e={}; for(const [t,v] of a.subs) e[t]=(e[t]||0)+v;
+  p.cd=(e[411]||0)+Math.max(e[222]||0, e[223]||0);
+  if(g&&!g.generic){ const sl=g.sk.slot; p.cd+=(e[399+sl]||0)+(sl>=3?(e[410]||0):0)+(!g.sk.aoe?(e[224]||0):0); }
+  p.add=[e[218]||0, e[219]||0, e[220]||0, e[221]||0];
+  return p;
+}
+const sumAp = list => list.reduce((s,p)=>({cd:s.cd+p.cd, add:s.add.map((x,i)=>x+p.add[i])}), {cd:0, add:[0,0,0,0]});
+// assumed artifact (switch off, ATK/HP/DEF chosen): id −100/−101/−102, main stat at +15, no substats
+const artObj = id => id<0 ? {id, kind:0, main:[-id, ART_MAIN[-id][2]], subs:[], assumed:true} : artById.get(id)||null;
+const equippedIds = u => [1,2].map(k=>((DB.arts||[]).find(a=>a.unit===u.id&&a.kind===k)||{id:0}).id);
+const artsAp = (ids, g) => sumAp(ids.filter(Boolean).map(artObj).filter(Boolean).map(a=>artParams(a,g)));
+function artCard(a, u, slotName){
+  if(!a) return `<div class="rcard acard"><span><strong>${slotName}</strong> · none</span></div>`;
+  const mn=ART_MAIN[a.main[0]]||["?",0,0];
+  const where=a.assumed?"assumed, no substats":a.unit===u.id?"already equipped":a.unit?"from: "+esc((unitById.get(a.unit)||{}).name||"Monster"):"from: Inventory";
+  return `<div class="rcard acard${!a.assumed&&a.unit!==u.id?" moved":""}"><span><strong>${slotName}</strong> · ${mn[0]} +${fmt(a.main[1])}</span>${a.subs.length?`<span class="note">${a.subs.map(x=>esc(artEffTxt(x))).join(", ")}</span>`:""}<span class="from">${where}</span></div>`;
+}
+// ids: [element artifact, archetype artifact], 0 = none
+function artRow(ids, u){
+  return `<div class="runelist artlist">${artCard(ids[0]?artObj(ids[0]):null,u,"Element")}${artCard(ids[1]?artObj(ids[1]):null,u,"Archetype")}</div>`;
+}
+// Pareto filter: drop an artifact when another one with the same main stat is at least as good in every damage effect
+function paretoArts(items){
+  const dims=x=>[x.cd,...x.add];
+  return items.filter(a=>!items.some(b=>{ if(b===a) return false; const A=dims(a), B=dims(b); let strict=false;
+    for(let i=0;i<A.length;i++){ if(B[i]<A[i]) return false; if(B[i]>A[i]) strict=true; } return strict || b.id<a.id; }));
+}
+// groups per side for the worker: [{flat:[8], items:[{id, cd, add}]}]; one group per allowed main stat
+function artGroups(u, o, g){
+  const m=MONSTERS.get(u.master), style=ARCH_CODE[m&&m.archetype]||0, have=DB.arts;
+  const flatOf=(t,v)=>{ const f=new Array(8).fill(0); if(ART_MAIN[t]) f[ART_MAIN[t][1]]=v; return f; };
+  const none=[{flat:new Array(8).fill(0), items:[{id:0, cd:0, add:[0,0,0,0]}]}];
+  let pairs=1, counts=[];
+  const out=[[1,o.artE],[2,o.artA]].map(([kind,choice])=>{
+    const mains=choice==="any"?[100,101,102]:[ART_CHOICE[choice]];
+    if(!o.artOpt){
+      if(choice!=="any"){ const t=mains[0]; counts.push(1); return [{flat:flatOf(t,ART_MAIN[t][2]), items:[{id:-t, cd:0, add:[0,0,0,0]}]}]; }
+      if(!have){ counts.push(1); return kind===1?[{flat:[u.art.hp,u.art.atk,u.art.def,0,0,0,0,0], items:[{id:0,cd:0,add:[0,0,0,0]}]}]:none; }
+      const eq=have.find(a=>a.unit===u.id&&a.kind===kind); counts.push(1);
+      return eq?[{flat:flatOf(eq.main[0],eq.main[1]), items:[{id:eq.id, ...artParams(eq,g)}]}]:none;
+    }
+    const cand=(have||[]).filter(a=>a.kind===kind && (kind===1?(a.el===u.el||a.el===98):(a.style===style||a.style===98))
+      && (o.others||!a.unit||a.unit===u.id) && mains.includes(a.main[0]));
+    const groups=new Map();
+    for(const a of cand){ const k=a.main[0]+":"+a.main[1]; if(!groups.has(k)) groups.set(k,{flat:flatOf(a.main[0],a.main[1]), items:[]}); groups.get(k).items.push({id:a.id, ...artParams(a,g)}); }
+    const res=[...groups.values()].map(gr=>({flat:gr.flat, items:paretoArts(gr.items)}));
+    counts.push(cand.length);
+    return res.length?res:none;
+  });
+  return {E:out[0], A:out[1], counts, kept:out.map(side=>side.reduce((s,gr)=>s+gr.items.filter(x=>x.id).length,0))};
+}
+function artNote(){
+  const el=document.getElementById("artNote"); if(!el) return;
+  const on=document.getElementById("oArtOpt").checked, u=selUnit;
+  if(DB&&DB.arts===undefined){ el.textContent="Import your JSON again to use your artifacts. Until then the artifacts you have equipped count with their main stat only."; return; }
+  if(!u){ el.textContent=""; return; }
+  const m=MONSTERS.get(u.master), style=ARCH_CODE[m&&m.archetype]||0;
+  const nE=(DB.arts||[]).filter(a=>a.kind===1&&(a.el===u.el||a.el===98)).length, nA=(DB.arts||[]).filter(a=>a.kind===2&&(a.style===style||a.style===98)).length;
+  el.textContent = on
+    ? `Picks the best pair for your goal from ${nE} element artifacts (${ELEM[u.el]||"?"}) and ${nA} archetype artifacts (${(m&&m.archetype)||"?"}). Damage effects count for the chosen damage skill.`
+    : "Off: runes only. Any keeps the artifact this monster has equipped, ATK / HP / DEF adds that main stat at +15 without substats.";
+}
+document.getElementById("artPanel").addEventListener("click",e=>{
+  const b=e.target.closest(".chip"); if(!b) return; const box=b.parentElement;
+  box.querySelectorAll(".chip").forEach(c=>c.setAttribute("aria-pressed", String(c===b)));
+});
+document.getElementById("oArtOpt").addEventListener("change", artNote);
 let curSkills=[];
 // without a chosen skill: general damage = ATK × (1 + CRI Dmg), average with CRI Rate (swcalc crit term, multiplier ATK × 1)
 const GENERIC_DMG={expr:"(a)", fn:a=>a, hits:1, su:0, fixed:false, partial:false, generic:true, sk:null};
 const selSkill=()=>{ const v=document.getElementById("oSkill").value; return v===""?GENERIC_DMG:curSkills[+v]||GENERIC_DMG; };
-function metricLine(v, ref){
-  const g=selSkill(), a=metricsOf(v,g), b=ref?metricsOf(ref,g):null;
+function metricLine(v, ref, ap, refAp){
+  const g=selSkill(), a=metricsOf(v,g,ap), b=ref?metricsOf(ref,g,refAp):null;
   const cell=(label,key,title)=>{ const x=a[key]; if(x==null) return `<div class="stat metric"><b>${label}</b>–</div>`;
     const d=b&&b[key]!=null?x-b[key]:0, ds=b&&Math.round(d)!==0?`<span class="${d>0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:"";
     return `<div class="stat metric" title="${esc(title)}"><b>${label}</b>${fmt(x)}${ds}</div>`; };
   const sn=g.generic?"":` S${g.sk.slot}`;
-  const what=g.generic?"ATK × (1 + CRI Dmg)":`${g.sk.name} (S${g.sk.slot}${g.hits>1?`, ${g.hits} hits`:""}), skill-ups included`;
+  const what=(g.generic?"ATK × (1 + CRI Dmg)":`${g.sk.name} (S${g.sk.slot}${g.hits>1?`, ${g.hits} hits`:""}), skill-ups included`)+(ap&&(ap.cd||ap.add.some(Boolean))?". Artifact CRIT DMG lines included; additional damage by % of a stat ignores DEF, so it counts as against 1000 enemy DEF":"");
   const dmgCells = `${cell("DMG"+sn,"dmg",`Damage on a crit hit: ${what}, before enemy DEF${g.partial?" (part based on target HP not counted)":""}`)}${cell("Avg DMG"+sn,"avg",`Average damage with your CRI Rate (max 100%): ${what}, before enemy DEF`)}`;
+  // note: artifact "additional damage" ignores DEF, so it is counted as if the enemy had 1000 DEF (×4.7 on the before-DEF scale)
   return `<div class="statline metrics">${dmgCells}${cell("E.HP","ehp","Effective HP: HP × (1142 + 3.572 × DEF) / 1000")}${cell("E.HP DEF break","ehpb","Effective HP while you have Defense Break (−70% DEF)")}</div>`;
 }
 function towersVal(){ const o={}; for(const k of ["hp","atk","def","spd","cd"]) o[k]=+document.getElementById("t_"+k).value||0; return o; }
@@ -377,26 +473,30 @@ function selectUnit(id){
     document.getElementById("oSkill").value="";
     lastTop=null;
   }
-  document.getElementById("curBuild").innerHTML = `<div class="buildhead">${unitPortrait(u,"big")}<div class="bhtxt"><strong style="font:700 22px var(--f-display)">${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><button type="button" class="btn" id="oChange">Change monster</button></div><div class="statline">${statCells(s)}</div>${metricLine(s)}`;
+  const eqIds=equippedIds(u), eqAp=artsAp(eqIds, selSkill());
+  document.getElementById("curBuild").innerHTML = `<div class="buildhead">${unitPortrait(u,"big")}<div class="bhtxt"><strong style="font:700 22px var(--f-display)">${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><button type="button" class="btn" id="oChange">Change monster</button></div><div class="statline">${statCells(s)}</div>${metricLine(s,null,eqAp)}${DB.arts?artRow(eqIds,u):""}`;
+  artNote();
   document.getElementById("oChange").onclick=()=>{ const i=document.getElementById("oSearch"); i.focus(); openPicker(); document.getElementById("mPick").scrollIntoView({block:"nearest"}); };
   if(changed){ document.getElementById("results").innerHTML = ""; renderSortBar(); } else if(lastTop) renderResults(lastTop);
 }
+const artChoice = side => (document.querySelector(`[data-art="${side}"] [aria-pressed="true"]`)||{dataset:{v:"any"}}).dataset.v;
 function readOptions(){
   const num=id=>{const v=document.getElementById(id).value; return v===""?null:+v;};
   const sets=["oSet1","oSet2","oSet3"].map(id=>+document.getElementById(id).value).filter(Boolean);
   const mains={}; document.querySelectorAll(".chips[data-slot]").forEach(el=>{ const on=[...el.querySelectorAll('[aria-pressed="true"]')].map(b=>+b.dataset.t); if(on.length) mains[el.dataset.slot]=on; });
   return { sets, noBroken:document.getElementById("oNoBroken").checked, mains,
     mins:VK.map(k=>num("min_"+k)), maxs:VK.map(k=>num("max_"+k)), weights:VK.map(k=>+document.getElementById("w_"+k).value||0), wEff:+document.getElementById("w_eff").value||0,
-    others:document.getElementById("oOthers").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, dominated:document.getElementById("oDominated").checked, sim15:document.getElementById("oSim15").checked, topK:+document.getElementById("oTop").value, towers:towersVal(), goal:document.getElementById("oGoal").value };
+    others:document.getElementById("oOthers").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, dominated:document.getElementById("oDominated").checked, sim15:document.getElementById("oSim15").checked, topK:+document.getElementById("oTop").value, towers:towersVal(), goal:document.getElementById("oGoal").value,
+    artOpt:document.getElementById("oArtOpt").checked, artE:artChoice("E"), artA:artChoice("A") };
 }
 
 
 function runOptimizer(ev){
   ev.preventDefault(); if(!selUnit) return;
   const o=readOptions(), u=selUnit;
-  const base=Array.from(baseVec(u,o.towers));
+  const base=Array.from(baseVec(u,o.towers,true));   // artifacts come from the artifact groups below
   const norm=[u.base.hp*0.08, u.base.atk*0.08, u.base.def*0.08, 6, 6, 7, 8, 8];
-  const g=selSkill();
+  const g=selSkill(), art=artGroups(u,o,g);
   if(o.goal!=="lin"){
     // candidate pools: rank runes by how much one max roll of each stat raises the goal at the current build
     const v0=statsOf(u,u.runes,o.towers); v0[4]=Math.min(v0[4],80);
@@ -451,7 +551,8 @@ function runOptimizer(ev){
   document.getElementById("oRun").disabled=true; document.getElementById("oStop").disabled=false;
   const t0=performance.now(); prog.style.width="0";
   const combo=`${bigNum(total)} combinations`, simNote=o.sim15?" · +15 simulated":"";
-  document.getElementById("oCombos").textContent = `${combo} · ${cands.map(c=>c.length).join(" / ")} runes per slot${o.dominated&&before>total?` (${bigNum(before)} before removing dominated runes)`:""}`;
+  const artTxt = o.artOpt ? ` · artifacts: ${art.kept[0]} element × ${art.kept[1]} archetype left of ${art.counts[0]} × ${art.counts[1]} (only the best in some effect stay)` : "";
+  document.getElementById("oCombos").textContent = `${combo} · ${cands.map(c=>c.length).join(" / ")} runes per slot${o.dominated&&before>total?` (${bigNum(before)} before removing dominated runes)`:""}${artTxt}`;
   status.textContent=`Searching with ${W} threads …`;
   const visited=new Array(W).fill(0), progress=new Array(W).fill(0), p1=[], results=[]; let p1n=0, doneN=0, proven=true, empty=false;
   const upd=()=>{ const v=visited.reduce((a,b)=>a+b,0); prog.style.width=(progress.reduce((a,b)=>a+b,0)/W*100)+"%"; status.textContent=`Searching with ${W} threads · ${fmt(v)} builds checked`; };
@@ -473,22 +574,22 @@ function runOptimizer(ev){
     prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
     const secs=((performance.now()-t0)/1000).toFixed(1);
     status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${proven?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(v)} checked in full, the rest ruled out by math)${simNote}` : (empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-    lastTop=top; lastGoal=gv; resSort={key:null, dir:0}; renderResults(top); stopWorkers();
+    lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; resSort={key:null, dir:0}; renderResults(top); stopWorkers();
   }
   const msg={base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, maxs:o.maxs, w:o.weights, norm, wEff:o.wEff, topK, INT:INTANGIBLE,
-    goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null, parts:W, timeLimit:o.depth===0?60000:25000};
+    goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null, art:{E:art.E, A:art.A, addK:ADD_K}, parts:W, timeLimit:o.depth===0?60000:25000};
   workers.forEach((wk,i)=>wk.postMessage({...msg, part:i}));
 }
 let workers=[];
 function stopWorkers(){ for(const x of workers) x.terminate(); workers=[]; }
 function bigNum(x){ if(x<1e4) return fmt(x); const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1e3,"thousand"]]; for(const [d,n] of u) if(x>=d) return (x/d).toFixed(x/d<10?1:0)+" "+n; return fmt(x); }
-let lastTop=null, lastGoal="lin", resSort={key:null, dir:0};
+let lastTop=null, lastGoal="lin", lastArtOpt=false, resSort={key:null, dir:0};
 const SORT_KEYS=[["hp","HP"],["atk","ATK"],["def","DEF"],["spd","SPD"],["cr","CRI Rate"],["cd","CRI Dmg"],["res","RES"],["acc","ACC"],["dmg","DMG"],["avg","Avg DMG"],["ehp","E.HP"],["ehpb","E.HP DEF break"],["eff","Eff."]];
 function sortValue(b, key, g){
   const i=VK.indexOf(key);
   if(i>=0) return CAP_IDX.includes(i) ? Math.min(b.v[i],CAP)+b.v[i]*1e-6 : b.v[i];
   if(key==="eff") return avgEff(b.ids.map(id=>runeById.get(id)).filter(Boolean));
-  return metricsOf(b.v,g)[key] ?? 0;
+  return metricsOf(b.v,g,artsAp(b.arts||[],g))[key] ?? 0;
 }
 function renderSortBar(){
   const el=document.getElementById("resSort");
@@ -499,7 +600,7 @@ function renderSortBar(){
     return `<button type="button" class="sortchip${on?" on":""}" data-k="${k}" aria-pressed="${!!on}" title="${on?(resSort.dir<0?"Highest first · click for lowest first":"Lowest first · click to restore the optimizer order"):"Click: highest first"}">${esc(l)}<span class="arr" aria-hidden="true">${arrow}</span></button>`; }).join("")}</div>`;
 }
 function renderResults(top){
-  const u=selUnit, cur=statsOf(u,u.runes,towersVal()), g=selSkill();
+  const u=selUnit, cur=statsOf(u,u.runes,towersVal()), g=selSkill(), curAp=artsAp(equippedIds(u),g);
   let list=top.map((b,i)=>({b,i}));
   if(resSort.key&&resSort.dir){ const k=resSort.key, dir=resSort.dir; const sv=new Map(list.map(x=>[x, sortValue(x.b,k,g)])); list.sort((x,y)=>dir*(sv.get(x)-sv.get(y))||x.i-y.i); }
   renderSortBar();
@@ -507,8 +608,8 @@ function renderResults(top){
     const rs=b.ids.map(id=>runeById.get(id)).sort((a,c)=>a.slot-c.slot);
     const moved=rs.filter(r=>r.unit!==u.id).length;
     return `<article class="build${i===0?" best":""}"><div class="buildhead"><span class="rank">#${i+1}</span><span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · ${lastGoal==="lin"?`score ${b.sc.toFixed(1)} · `:""}${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}</span></div>
-      <div class="statline">${statCells(b.v,cur)}</div>${metricLine(b.v,cur)}
-      <div class="runelist">${rs.map(r=>`<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%</span></div>`).join("")}</div></article>`;
+      <div class="statline">${statCells(b.v,cur)}</div>${metricLine(b.v,cur,artsAp(b.arts||[],g),curAp)}
+      <div class="runelist">${rs.map(r=>`<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%</span></div>`).join("")}</div>${b.arts&&b.arts.some(Boolean)?artRow(b.arts,u):""}</article>`;
   }).join("");
 }
 document.getElementById("resSort").addEventListener("click",e=>{

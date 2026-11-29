@@ -6,7 +6,7 @@ Free rune optimizer for **Summoners War: Sky Arena**. Load the JSON file from th
 - **Runes**: every rune with efficiency and max efficiency, filterable
 - **Monsters**: final stats with runes; a click shows portrait, leader skill and skills (including your skill levels)
 - **Bestiary**: search every monster and filter by element, stars, type, awakening, source, owned/missing, buffs/debuffs, skill properties and leader skill
-- **Optimizer**: the best 6 runes per monster based on sets, main stats, minimum stats and weights
+- **Optimizer**: the best 6 runes per monster based on sets, main stats, min. / max. stats and weights, optionally with the best element and archetype artifact for your damage skill
 
 The file is read **only in your browser** and never uploaded. Login tokens, session keys, device data, friend and guild lists are discarded on import.
 
