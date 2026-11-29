@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Runenwerk</title>
+<meta name="description" content="Kostenloser Rune-Optimizer für Summoners War: Exporter-JSON lokal laden, Runen-Effizienz prüfen, beste Builds je Monster finden.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <div class="brand"><span class="glyph">ᚱ</span>Runenwerk <small>SW Rune-Optimizer</small></div>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="overview" aria-selected="true">Übersicht</button>
+      <button role="tab" data-tab="runes" aria-selected="false">Runen</button>
+      <button role="tab" data-tab="monsters" aria-selected="false">Monster</button>
+      <button role="tab" data-tab="optimizer" aria-selected="false">Optimizer</button>
+    </nav>
+    <div class="acct"><span id="acctName">–</span><span id="acctPill" class="pill">–</span>
+      <label class="btn primary" for="fileIn">JSON laden</label>
+      <input id="fileIn" type="file" accept=".json,application/json" hidden>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- OVERVIEW -->
+  <section class="view" id="v-overview">
+    <div class="drop" id="drop">
+      <p><strong>Deinen Summoners-War-Export hier ablegen</strong> oder oben „JSON laden“ wählen. Die Datei wird nur in deinem Browser gelesen und nirgendwohin hochgeladen. Login-Token, Session-Keys, Gerätedaten, Freundes- und Gildenlisten werden sofort verworfen.</p>
+      <button class="btn" id="demoBtn" type="button">Demo-Konto laden</button>
+      <button class="btn" id="forgetBtn" type="button">Gespeicherte Daten löschen</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="grid2">
+      <div class="panel chart"><h3>Effizienz-Verteilung (Runen ab +12)</h3><div id="histEff"></div></div>
+      <div class="panel"><h3>Sets: Anzahl und Ø Effizienz</h3><div class="bars" id="setBars"></div></div>
+    </div>
+    <div class="grid2">
+      <div class="panel chart"><h3>Speed-Substats (inkl. Grind)</h3><div id="histSpd"></div></div>
+      <div class="panel"><h3>Beste Runen</h3><div class="tablebox"><table id="topRunes"></table></div></div>
+    </div>
+  </section>
+
+  <!-- RUNES -->
+  <section class="view" id="v-runes" hidden>
+    <div><h2>Runen-Effizienz</h2><p class="lede">Effizienz nach der gängigen Formel (Hauptwert + Substats inkl. Grind + Innate, geteilt durch 2,8). „Max“ rechnet die noch offenen Roll-Ups bis +12 als Maximalwurf dazu.</p></div>
+    <div class="filters panel">
+      <div class="field"><label for="fSet">Set</label><select id="fSet"></select></div>
+      <div class="field"><label for="fSlot">Slot</label><select id="fSlot"><option value="">Alle</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+      <div class="field"><label for="fMain">Hauptwert</label><select id="fMain"></select></div>
+      <div class="field"><label for="fLoc">Ort</label><select id="fLoc"><option value="">Alle</option><option value="inv">Inventar</option><option value="eq">Ausgerüstet</option></select></div>
+      <div class="field"><label for="fSub">Hat Substat</label><select id="fSub"></select></div>
+      <div class="field"><label for="fMin">Min. Effizienz %</label><input id="fMin" type="number" min="0" max="150" value="0"></div>
+      <div class="field"><label for="fSort">Sortierung</label><select id="fSort"><option value="eff">Effizienz</option><option value="effMax">Max. Effizienz</option><option value="spd">Speed-Sub</option><option value="lvl">Upgrade-Stufe</option></select></div>
+      <span class="note" id="runeCount"></span>
+    </div>
+    <div class="tablebox"><table id="runeTable"></table></div>
+    <div><button class="btn" id="moreRunes" type="button">Weitere 100 anzeigen</button></div>
+  </section>
+
+  <!-- MONSTERS -->
+  <section class="view" id="v-monsters" hidden>
+    <div><h2>Monster</h2><p class="lede">Werte mit aktuellen Runen, Set-Boni und Artefakt-Hauptwerten, ohne Turm- und Leader-Boni. Klick auf ein Monster zeigt Bild, Skills und Leader Skill.</p></div>
+    <div class="filters panel">
+      <div class="field"><label for="mSearch">Suche</label><input id="mSearch" type="search" placeholder="Name"></div>
+      <div class="field"><label for="mStars">Sterne</label><select id="mStars"><option value="">Alle</option><option value="6">6★</option><option value="5">5★</option><option value="4">≤4★</option></select></div>
+      <label class="check"><input type="checkbox" id="mRuned" checked> nur beruned</label>
+    </div>
+    <div class="tablebox"><table id="monTable"></table></div>
+  </section>
+
+  <!-- OPTIMIZER -->
+  <section class="view" id="v-optimizer" hidden>
+    <div><h2>Rune-Optimizer</h2><p class="lede">Sucht die besten 6 Runen für ein Monster nach deinen Sets, Mindestwerten und Gewichtungen. Die Suche läuft im Hintergrund und prüft alle sinnvollen Kombinationen der Top-Kandidaten je Slot.</p></div>
+    <div class="opt">
+      <form class="panel optform" id="optForm">
+        <fieldset>
+          <legend>Monster</legend>
+          <input id="oSearch" type="search" placeholder="Monster suchen" aria-label="Monster suchen">
+          <select id="oUnit" size="6" aria-label="Monster"></select>
+        </fieldset>
+        <fieldset>
+          <legend>Sets</legend>
+          <div class="slotrow"><span class="lbl">Set A</span><select id="oSet1"></select></div>
+          <div class="slotrow"><span class="lbl">Set B</span><select id="oSet2"></select></div>
+          <div class="slotrow"><span class="lbl">Set C</span><select id="oSet3"></select></div>
+          <label class="check"><input type="checkbox" id="oNoBroken"> nur vollständige Sets (keine Einzelrunen)</label>
+        </fieldset>
+        <fieldset>
+          <legend>Hauptwerte</legend>
+          <div class="slotrow"><span class="lbl">Slot 2</span><div class="chips" data-slot="2"></div></div>
+          <div class="slotrow"><span class="lbl">Slot 4</span><div class="chips" data-slot="4"></div></div>
+          <div class="slotrow"><span class="lbl">Slot 6</span><div class="chips" data-slot="6"></div></div>
+          <p class="note">Nichts gewählt bedeutet: jeder Hauptwert erlaubt.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Mindestwerte</legend>
+          <div class="statgrid" id="oMins"></div>
+        </fieldset>
+        <fieldset>
+          <legend>Gewichtung</legend>
+          <div class="field"><label for="oPreset">Vorlage</label><select id="oPreset">
+            <option value="dmg">Schaden (ATK, Krit-Schaden, Krit-Rate)</option>
+            <option value="spd">Speed zuerst</option>
+            <option value="bruiser">Bruiser (HP, DEF, SPD)</option>
+            <option value="support">Support (SPD, HP, RES, ACC)</option>
+            <option value="eff">Höchste Runen-Effizienz</option>
+            <option value="custom">Eigene</option>
+          </select></div>
+          <div class="statgrid" id="oWeights"></div>
+          <p class="note">Gewicht 1 heißt: ein Max-Roll dieses Werts zählt einen Punkt (z. B. 8 % ATK, 6 SPD, 7 % Krit-Schaden).</p>
+        </fieldset>
+        <fieldset>
+          <legend>Runen-Pool</legend>
+          <label class="check"><input type="checkbox" id="oOthers" checked> Runen anderer Monster erlauben</label>
+          <label class="check"><input type="checkbox" id="oOnly12" checked> nur Runen ab +12</label>
+          <div class="field"><label for="oDepth">Suchtiefe</label><select id="oDepth"><option value="25">Schnell (25 je Slot)</option><option value="45" selected>Normal (45 je Slot)</option><option value="80">Gründlich (80 je Slot)</option></select></div>
+          <details><summary class="note">Turm-Boni (optional, %)</summary><div class="statgrid" id="oTowers" style="margin-top:8px"></div></details>
+        </fieldset>
+        <div style="display:grid;gap:8px">
+          <button class="btn primary" id="oRun" type="submit">Optimieren</button>
+          <button class="btn" id="oStop" type="button" disabled>Abbrechen</button>
+          <div class="progress"><div id="oProg"></div></div>
+          <span class="note" id="oStatus">Wähle ein Monster und starte die Suche.</span>
+        </div>
+      </form>
+      <div style="display:grid;gap:12px;min-width:0">
+        <div class="build" id="curBuild"></div>
+        <div id="results" style="display:grid;gap:12px"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot" style="margin-top:40px">
+    <span id="dataSource">Monsternamen: SW-Exporter-Mapping und SWARFARM.</span>
+    <span>Runenwerte und Effizienz-Formel nach dem Community-Standard des SW Exporters. Daten und Bilder von <a href="https://swarfarm.com">SWARFARM</a>.</span>
+    <span>Summoners War, Monsternamen, Bilder und Spieltexte sind Eigentum von Com2uS. Runenwerk ist ein inoffizielles, kostenloses Fan-Tool und steht in keiner Verbindung zu Com2uS. <a href="https://github.com/Runenwerk2314/runenwerk">Quellcode auf GitHub</a>.</span>
+  </footer>
+</main>
+
+<dialog id="monDlg" aria-labelledby="monTitle">
+  <div class="dlgbar"><button class="btn" type="button" id="monClose" aria-label="Schließen">✕</button></div>
+  <div id="monBody"></div>
+</dialog>
+
+
+<script src="assets/app.js"></script>
+</body>
+</html>
