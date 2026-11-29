@@ -97,6 +97,7 @@ function setData(d, persist){
   for(const u of d.units){ u.name = monsterName(u.master); u.runes = d.runes.filter(r=>r.unit===u.id).sort((a,b)=>a.slot-b.slot); }
   if(persist){ try{ localStorage.setItem("runenwerk.data", JSON.stringify(d)); }catch(e){} }
   document.getElementById("acctName").textContent = d.wizard.name+" · Lv "+d.wizard.level;
+  document.getElementById("forgetTop").hidden = !!d.demo;
   const p=document.getElementById("acctPill"); p.textContent = d.demo?"Demo data":d.runes.length+" runes"; p.className="pill"+(d.demo?" demo":"");
   renderAll();
 }
@@ -463,7 +464,9 @@ const drop=document.getElementById("drop");
 ["dragleave","drop"].forEach(t=>document.addEventListener(t,e=>{e.preventDefault(); if(t==="drop"||e.target===document.documentElement) drop.classList.remove("over");}));
 document.addEventListener("drop",e=>{ const f=e.dataTransfer&&e.dataTransfer.files[0]; if(f) loadFile(f); });
 document.getElementById("demoBtn").addEventListener("click",()=>setData(makeDemo(),false));
-document.getElementById("forgetBtn").addEventListener("click",()=>{ try{localStorage.removeItem("runenwerk.data");}catch(e){} setData(makeDemo(),false); });
+const forgetData=()=>{ try{localStorage.removeItem("runenwerk.data");}catch(e){} document.getElementById("fileIn").value=""; setData(makeDemo(),false); };
+document.getElementById("forgetBtn").addEventListener("click",forgetData);
+document.getElementById("forgetTop").addEventListener("click",forgetData);
 
 ["fSet","fSlot","fMain","fLoc","fSub","fMin","fSort"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderRunes(true)));
 document.getElementById("moreRunes").addEventListener("click",()=>{ runeShown+=100; renderRunes(false); });
