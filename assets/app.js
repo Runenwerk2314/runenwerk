@@ -559,15 +559,16 @@ const sumAp = list => list.reduce((s,p)=>({cd:s.cd+p.cd, add:s.add.map((x,i)=>x+
 const artObj = id => id<0 ? {id, kind:0, main:[-id, ART_MAIN[-id][2]], subs:[], assumed:true} : artById.get(id)||null;
 const equippedIds = u => [1,2].map(k=>((DB.arts||[]).find(a=>a.unit===u.id&&a.kind===k)||{id:0}).id);
 const artsAp = (ids, g) => sumAp(ids.filter(Boolean).map(artObj).filter(Boolean).map(a=>artParams(a,g)));
-function artCard(a, u, slotName){
+function artCard(a, u, slotName, lockable){
   if(!a) return `<div class="rcard acard"><span><strong>${slotName}</strong> · none</span></div>`;
   const mn=ART_MAIN[a.main[0]]||["?",0,0];
   const where=a.assumed?"assumed, no substats":a.unit===u.id?"already equipped":a.unit?"from: "+esc((unitById.get(a.unit)||{}).name||"Monster"):"from: Inventory";
-  return `<div class="rcard acard${!a.assumed&&a.unit!==u.id?" moved":""}"><span><strong>${slotName}</strong> · ${mn[0]} +${fmt(a.main[1])}</span>${a.subs.length?`<span class="note">${a.subs.map(x=>esc(artEffTxt(x))).join(", ")}</span>`:""}<span class="from">${where}${a.assumed?"":" · "+pct(artEff(a))+"%"}</span></div>`;
+  const lo=a.assumed?0:+ALOCKS[a.id]||0, lk=lockable&&!a.assumed?itemLockBtn("a",a.id,lo,u):"";
+  return `<div class="rcard acard${!a.assumed&&a.unit!==u.id?" moved":""}${lk?" haslock":""}">${lk}<span><strong>${slotName}</strong> · ${mn[0]} +${fmt(a.main[1])}</span>${a.subs.length?`<span class="note">${a.subs.map(x=>esc(artEffTxt(x))).join(", ")}</span>`:""}<span class="from">${where}${a.assumed?"":" · "+pct(artEff(a))+"%"}${lo&&lo!==u.id?` · <span class="lockmark">locked: ${esc((unitById.get(lo)||{}).name||"other monster")}</span>`:""}</span></div>`;
 }
 // ids: [element artifact, archetype artifact], 0 = none; relicId: 0 = none; src: stats object with dm / red for the relic line
-function artRow(ids, u, relicId, src){
-  return `<div class="runelist artlist">${artCard(ids[0]?artObj(ids[0]):null,u,"Element")}${artCard(ids[1]?artObj(ids[1]):null,u,"Archetype")}${relicId||DB.relics?relicCard(relicId?relicObj(relicId):null,u):""}</div>`;
+function artRow(ids, u, relicId, src, lockable){
+  return `<div class="runelist artlist">${artCard(ids[0]?artObj(ids[0]):null,u,"Element",lockable)}${artCard(ids[1]?artObj(ids[1]):null,u,"Archetype",lockable)}${relicId||DB.relics?relicCard(relicId?relicObj(relicId):null,u):""}</div>`;
 }
 function relicCard(r, u){
   if(!r) return `<div class="rcard acard"><span><strong>Relic</strong> · none</span></div>`;
@@ -601,7 +602,7 @@ function artGroups(u, o, g){
       return eq?[{flat:flatOf(eq.main[0],eq.main[1]), items:[{id:eq.id, ...artParams(eq,g)}]}]:none;
     }
     const cand=(have||[]).filter(a=>a.kind===kind && (kind===1?(a.el===u.el||a.el===98):(a.style===style||a.style===98))
-      && (o.others||!a.unit||a.unit===u.id) && mains.includes(a.main[0]));
+      && (o.others||!a.unit||a.unit===u.id) && mains.includes(a.main[0]) && (o.useLocked||!ALOCKS[a.id]||+ALOCKS[a.id]===u.id));
     const groups=new Map();
     for(const a of cand){ const k=a.main[0]+":"+a.main[1]; if(!groups.has(k)) groups.set(k,{flat:flatOf(a.main[0],a.main[1]), items:[]}); groups.get(k).items.push({id:a.id, ...artParams(a,g)}); }
     const res=[...groups.values()].map(gr=>({flat:gr.flat, items:paretoArts(gr.items)}));
@@ -838,7 +839,7 @@ function buildHtml(b, i, u, cur, g, curAp, saved){
   const head=saved?`<span class="rank">Saved</span>`:`<span class="chev" aria-hidden="true">▸</span><span class="rank">#${i+1}</span>${pin?`<span class="pinmark" title="Pinned">pinned</span>`:""}`;
   return `<article class="build${i===0&&!saved?" best":""}${open?" open":""}${pin?" pinned":""}"${saved?' data-saved="'+u.id+'"':' data-i="'+i+'"'}><div class="buildhead"${saved?"":` role="button" tabindex="0" aria-expanded="${open}" title="${open?"Click to hide the runes":"Click to show the runes"}"`}>${head}<span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · ${b.sc!=null&&(saved?b.lin:lastGoal==="lin")?`score ${b.sc.toFixed(1)} · `:""}${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}${rs.length<b.ids.length?` · ${b.ids.length-rs.length} rune(s) no longer in your data`:""}</span>${acts}</div>
       <div class="statline">${statCells(b.v,cur)}</div>${metricLine(b.v,cur,withRel(artsAp(b.arts||[],g),b),curAp)}
-      <div class="bdetail"${open?"":" hidden"}><div class="runelist">${rs.map(r=>{ const lo=lockOwner(r); return `<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%${lo?` · <span class="lockmark">locked${lo!==u.id?": "+esc((unitById.get(lo)||{}).name||"other monster"):""}</span>`:""}</span></div>`; }).join("")}</div>${b.arts&&(b.arts.some(Boolean)||b.relic)?artRow(b.arts,u,b.relic||0,b):""}</div></article>`;
+      <div class="bdetail"${open?"":" hidden"}><div class="runelist">${rs.map(r=>{ const lo=lockOwner(r); return `<div class="rcard haslock${r.unit!==u.id?" moved":""}">${itemLockBtn("r",r.id,lo,u)}<span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%${lo&&lo!==u.id?` · <span class="lockmark">locked: ${esc((unitById.get(lo)||{}).name||"other monster")}</span>`:""}</span></div>`; }).join("")}</div>${b.arts&&(b.arts.some(Boolean)||b.relic)?artRow(b.arts,u,b.relic||0,b,true):""}</div></article>`;
 }
 function renderResults(top){
   viewSaved=0;
@@ -858,18 +859,24 @@ const ICON_SAVE='<path d="M6 3h12v18l-6-4.2L6 21z"/>';
 const ICON_TRASH='<path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z"/>';
 const lsGet=(k,d)=>{ try{ const v=JSON.parse(localStorage.getItem(k)); return v&&typeof v==="object"?v:d; }catch(e){ return d; } };
 const lsSet=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
-let LOCKS=lsGet("runenwerk.locks",{}), SAVED=lsGet("runenwerk.saved",{}), viewSaved=0;
+let LOCKS=lsGet("runenwerk.locks",{}), ALOCKS=lsGet("runenwerk.alocks",{}), SAVED=lsGet("runenwerk.saved",{}), viewSaved=0;
+// artifacts of a build that can be locked (real ids only; relics are never locked, one relic can be engraved on many monsters)
+const buildArtIds = b => (b.arts||[]).filter(id=>id>0);
+function itemLockBtn(kind,id,lo,u){ const on=lo===u.id, other=lo&&lo!==u.id;
+  const t=on?"Unlock":other?"Locked for "+((unitById.get(lo)||{}).name||"another monster")+" · click to lock for "+u.name:"Lock for "+u.name;
+  return `<button type="button" class="ilock${on?" on":""}${other?" other":""}" data-lk="${kind}" data-id="${id}" aria-pressed="${on}" title="${esc(t)}" aria-label="${esc(t)}"><svg viewBox="0 0 24 24" aria-hidden="true">${on||other?ICON_LOCK:ICON_UNLOCK}</svg></button>`; }
 const pinned=new Set();
 const lockOwner = r => +LOCKS[r.id]||0;
-const buildLockedFor = (b,u) => b.ids.length>0 && b.ids.every(id=>+LOCKS[id]===u.id);
+const buildLockedFor = (b,u) => b.ids.length>0 && b.ids.every(id=>+LOCKS[id]===u.id) && buildArtIds(b).every(id=>+ALOCKS[id]===u.id);
 const isSavedBuild = (b,u) => { const s=SAVED[u.id]; return !!s && s.b.ids.length===b.ids.length && s.b.ids.every(id=>b.ids.includes(id)); };
-function saveLocks(){ lsSet("runenwerk.locks",LOCKS); updLockNote(); }
-function lockIds(ids,uid){ for(const id of ids) LOCKS[id]=uid; saveLocks(); }
-function unlockIds(ids,uid){ for(const id of ids) if(+LOCKS[id]===uid) delete LOCKS[id]; saveLocks(); }
+function saveLocks(){ lsSet("runenwerk.locks",LOCKS); lsSet("runenwerk.alocks",ALOCKS); updLockNote(); }
+// lock / unlock a build's runes and artifacts
+function lockIds(ids,uid,arts){ for(const id of ids) LOCKS[id]=uid; for(const id of (arts||[])) ALOCKS[id]=uid; saveLocks(); }
+function unlockIds(ids,uid,arts){ for(const id of ids) if(+LOCKS[id]===uid) delete LOCKS[id]; for(const id of (arts||[])) if(+ALOCKS[id]===uid) delete ALOCKS[id]; saveLocks(); }
 function updLockNote(){
   const el=document.getElementById("oLockNote"); if(!el) return;
-  const n=Object.keys(LOCKS).length;
-  el.innerHTML = n ? `${n} rune${n===1?"":"s"} locked <button type="button" class="linkbtn" id="oUnlockAll">unlock all</button>` : "No runes locked yet. Use the lock on a build to reserve its runes.";
+  const n=Object.keys(LOCKS).length, m=Object.keys(ALOCKS).length;
+  el.innerHTML = n||m ? `${n} rune${n===1?"":"s"} and ${m} artifact${m===1?"":"s"} locked <button type="button" class="linkbtn" id="oUnlockAll">unlock all</button>` : "Nothing locked yet. Use the lock on a build to reserve its runes and artifacts.";
 }
 function renderSavedStrip(){
   const el=document.getElementById("savedStrip"), ids=Object.keys(SAVED).map(Number).filter(id=>unitById.has(id));
@@ -886,24 +893,30 @@ function showSaved(id){
   renderSavedStrip();
   document.getElementById("results").scrollIntoView({block:"nearest"});
 }
+document.getElementById("results").addEventListener("click",e=>{
+  const bt=e.target.closest(".ilock"); if(!bt||!selUnit) return; e.stopPropagation();
+  const map=bt.dataset.lk==="a"?ALOCKS:LOCKS, id=bt.dataset.id, uid=selUnit.id;
+  if(+map[id]===uid) delete map[id]; else map[id]=uid; saveLocks();
+  if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop);
+});
 document.getElementById("savedStrip").addEventListener("click",e=>{ const b=e.target.closest(".savedpic"); if(b) showSaved(+b.dataset.unit); });
 document.getElementById("results").addEventListener("click",e=>{
   const bt=e.target.closest(".bact"); if(!bt) return; e.stopPropagation();
   const art=bt.closest(".build"), act=bt.dataset.act, u=selUnit; if(!u) return;
-  if(act==="unsave"){ const id=+art.dataset.saved, s=SAVED[id]; if(s){ unlockIds(s.b.ids,id); delete SAVED[id]; lsSet("runenwerk.saved",SAVED); } viewSaved=0; renderSavedStrip(); if(lastTop) renderResults(lastTop); else document.getElementById("results").innerHTML=""; return; }
+  if(act==="unsave"){ const id=+art.dataset.saved, s=SAVED[id]; if(s){ unlockIds(s.b.ids,id,buildArtIds(s.b)); delete SAVED[id]; lsSet("runenwerk.saved",SAVED); } viewSaved=0; renderSavedStrip(); if(lastTop) renderResults(lastTop); else document.getElementById("results").innerHTML=""; return; }
   const i=+art.dataset.i, b=lastTop&&lastTop[i]; if(!b) return;
   if(act==="pin"){ if(pinned.has(i)) pinned.delete(i); else pinned.add(i); }
-  if(act==="lock"){ if(buildLockedFor(b,u)) unlockIds(b.ids,u.id); else lockIds(b.ids,u.id); }
+  if(act==="lock"){ if(buildLockedFor(b,u)) unlockIds(b.ids,u.id,buildArtIds(b)); else lockIds(b.ids,u.id,buildArtIds(b)); }
   if(act==="save"){
-    if(isSavedBuild(b,u)){ unlockIds(b.ids,u.id); delete SAVED[u.id]; }
-    else { const old=SAVED[u.id]; if(old) unlockIds(old.b.ids.filter(id=>!b.ids.includes(id)),u.id);
-      SAVED[u.id]={b:{...b, lin:lastGoal==="lin"}, at:Date.now()}; lockIds(b.ids,u.id); }
+    if(isSavedBuild(b,u)){ unlockIds(b.ids,u.id,buildArtIds(b)); delete SAVED[u.id]; }
+    else { const old=SAVED[u.id]; if(old) unlockIds(old.b.ids.filter(id=>!b.ids.includes(id)),u.id,buildArtIds(old.b).filter(id=>!buildArtIds(b).includes(id)));
+      SAVED[u.id]={b:{...b, lin:lastGoal==="lin"}, at:Date.now()}; lockIds(b.ids,u.id,buildArtIds(b)); }
     lsSet("runenwerk.saved",SAVED); renderSavedStrip();
   }
   renderResults(lastTop);
 });
 document.getElementById("results").addEventListener("click",e=>{ if(e.target.id==="backToResults"&&lastTop) { renderResults(lastTop); renderSavedStrip(); } });
-document.getElementById("optForm").addEventListener("click",e=>{ if(e.target.id!=="oUnlockAll") return; LOCKS={}; saveLocks(); if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop); });
+document.getElementById("optForm").addEventListener("click",e=>{ if(e.target.id!=="oUnlockAll") return; LOCKS={}; ALOCKS={}; saveLocks(); if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop); });
 document.getElementById("resSort").addEventListener("click",e=>{
   const c=e.target.closest(".sortchip"); if(!c||!lastTop) return;
   const k=c.dataset.k;
