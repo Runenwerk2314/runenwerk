@@ -58,7 +58,7 @@ const Bestiary = (() => {
       </div>
       <div class="brow">
         <div class="chips seg" data-radio="awaken">${[["max", "Höchste Stufe"], ["0", "Unerweckt"], ["1", "Erweckt"], ["2", "2. Erweckung"]].map(([v, l]) => chip("awaken", v, l)).join("")}</div>
-        <div class="chips seg" data-radio="source">${[["all", "Alle Quellen"], ["hoh", "Hall of Heroes"], ["farm", "Farmbar"], ["summon", "Beschwörung"]].map(([v, l]) => chip("source", v, l, hasSources ? "" : "disabled")).join("")}</div>
+        <div class="chips seg" data-radio="source">${[["all", "Alle Quellen"], ["fusion", "Fusion"], ["farm", "Farmbar"], ["summon", "Beschwörung"]].map(([v, l]) => chip("source", v, l, hasSources ? "" : "disabled")).join("")}</div>
         <div class="chips seg" data-radio="owned">${[["all", "Alle"], ["owned", "In meiner Box"], ["missing", "Fehlt mir"]].map(([v, l]) => chip("owned", v, l)).join("")}</div>
       </div>
       ${hasSources ? "" : `<p class="note">Quellen-Filter ist nach dem nächsten Daten-Abgleich verfügbar.</p>`}
@@ -115,7 +115,7 @@ const Bestiary = (() => {
     if (F.owned !== "all") { const has = owned.has(m.id); if ((F.owned === "owned") !== has) return false; }
     if (F.source !== "all" && Array.isArray(m.sources)) {
       const src = m.sources.join(" | ").toLowerCase();
-      if (F.source === "hoh" && !src.includes("hall of heroes")) return false;
+      if (F.source === "fusion" && !src.includes("fusion")) return false;
       if (F.source === "farm" && !m.farmable) return false;
       if (F.source === "summon" && !/scroll|summon|stone/.test(src)) return false;
     }
