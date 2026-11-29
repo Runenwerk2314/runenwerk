@@ -243,7 +243,7 @@ function histogram(values, lo, hi, step, label){
 }
 
 /* ---------- views ---------- */
-function renderAll(){ renderOverview(); fillRuneFilters(); renderRunes(true); fillArtFilters(); renderArts(true); renderMonsters(); fillOptimizer(); if(window.Bestiary) Bestiary.refreshOwned(); }
+function renderAll(){ renderOverview(); fillRuneFilters(); renderRunes(true); fillArtFilters(); renderArts(true); renderMonsters(); fillOptimizer(); renderSavedStrip(); updLockNote(); if(window.Bestiary) Bestiary.refreshOwned(); }
 
 function renderOverview(){
   const R=DB.runes, R12=R.filter(r=>r.level>=12);
@@ -400,6 +400,7 @@ document.getElementById("moreArts").addEventListener("click",()=>{ artShown+=100
 
 // where runes may come from: the monster's own runes always; "only inventory" / "only storage" (both = either) override "allow other monsters"
 function runeSrcOk(r,u,o){
+  if(!o.useLocked){ const lo=+LOCKS[r.id]||0; if(lo&&lo!==u.id) return false; }
   if(r.unit===u.id) return true;
   if(o.invOnly||o.stoOnly) return (o.invOnly&&!r.unit) || (o.stoOnly&&!!r.unit&&!!(unitById.get(r.unit)||{}).storage);
   return o.others||!r.unit;
@@ -686,7 +687,7 @@ function selectUnit(id){
     curSkills=dmgSkills(u);
     document.getElementById("oSkill").innerHTML = curSkills.length ? `<option value="">General (ATK × CRI Dmg)</option>`+curSkills.map((g,i)=>`<option value="${i}">S${g.sk.slot} · ${esc(g.sk.name)}${g.hits>1?` (${g.hits} hits)`:""}</option>`).join("") : `<option value="">General (ATK × CRI Dmg)</option>`;
     document.getElementById("oSkill").value="";
-    lastTop=null;
+    lastTop=null; pinned.clear(); if(viewSaved){ viewSaved=0; renderSavedStrip(); }
   }
   const eqIds=equippedIds(u), eqAp=withRel(artsAp(eqIds, selSkill()), s);
   document.getElementById("curBuild").innerHTML = `<div class="buildhead">${unitPortrait(u,"big")}<div class="bhtxt"><strong style="font:700 22px var(--f-display)">${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><button type="button" class="btn" id="oChange">Change monster</button></div><div class="statline">${statCells(s)}</div>${metricLine(s,null,eqAp)}${DB.arts?artRow(eqIds,u,u.relic||0,s):""}`;
@@ -701,7 +702,7 @@ function readOptions(){
   const mains={}; document.querySelectorAll(".chips[data-slot]").forEach(el=>{ const on=[...el.querySelectorAll('[aria-pressed="true"]')].map(b=>+b.dataset.t); if(on.length) mains[el.dataset.slot]=on; });
   return { sets, noBroken:document.getElementById("oNoBroken").checked, mains,
     mins:VK.map(k=>num("min_"+k)), maxs:VK.map(k=>num("max_"+k)), weights:VK.map(k=>+document.getElementById("w_"+k).value||0), wEff:+document.getElementById("w_eff").value||0,
-    others:document.getElementById("oOthers").checked, invOnly:document.getElementById("oInvOnly").checked, stoOnly:document.getElementById("oStoOnly").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, dominated:document.getElementById("oDominated").checked, sim15:document.getElementById("oSim15").checked, topK:+document.getElementById("oTop").value, towers:towersVal(), goal:document.getElementById("oGoal").value,
+    others:document.getElementById("oOthers").checked, invOnly:document.getElementById("oInvOnly").checked, useLocked:document.getElementById("oUseLocked").checked, stoOnly:document.getElementById("oStoOnly").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, dominated:document.getElementById("oDominated").checked, sim15:document.getElementById("oSim15").checked, topK:+document.getElementById("oTop").value, towers:towersVal(), goal:document.getElementById("oGoal").value,
     artOpt:document.getElementById("oArtOpt").checked, artE:artChoice("E"), artA:artChoice("A"), artR:artChoice("R") };
 }
 
@@ -789,7 +790,7 @@ function runOptimizer(ev){
     prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
     const secs=((performance.now()-t0)/1000).toFixed(1);
     status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${proven?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(v)} checked in full, the rest ruled out by math)${simNote}` : (empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-    lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; resSort={key:null, dir:0}; openBuilds.clear(); renderResults(top); stopWorkers();
+    lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); renderResults(top); stopWorkers();
   }
   const msg={base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, maxs:o.maxs, w:o.weights, norm, wEff:o.wEff, topK, INT:INTANGIBLE,
     goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null, art:{E:art.E, A:art.A, R:art.R, addK:ADD_K}, parts:W, timeLimit:o.depth===0?60000:25000};
@@ -823,23 +824,86 @@ function toggleBuild(art){
   art.classList.toggle("open",open); art.querySelector(".bdetail").hidden=!open;
   const h=art.querySelector(".buildhead"); h.setAttribute("aria-expanded",open); h.title=open?"Click to hide the runes":"Click to show the runes";
 }
-document.getElementById("results").addEventListener("click",e=>{ const h=e.target.closest(".buildhead"); if(h&&h.closest(".build[data-i]")) toggleBuild(h.closest(".build")); });
+document.getElementById("results").addEventListener("click",e=>{ if(e.target.closest(".bact")) return; const h=e.target.closest(".buildhead"); if(h&&h.closest(".build[data-i]")) toggleBuild(h.closest(".build")); });
 document.getElementById("results").addEventListener("keydown",e=>{ if((e.key==="Enter"||e.key===" ")&&e.target.classList.contains("buildhead")){ e.preventDefault(); toggleBuild(e.target.closest(".build")); } });
 document.getElementById("resSort").addEventListener("change",e=>{ if(e.target.id!=="oAllDetails") return; try{ localStorage.setItem("runenwerk.allDetails", e.target.checked?"1":"0"); }catch(x){} if(!e.target.checked) openBuilds.clear(); if(lastTop) renderResults(lastTop); });
+function buildHtml(b, i, u, cur, g, curAp, saved){
+  const rs=b.ids.map(id=>runeById.get(id)).filter(Boolean).sort((a,c)=>a.slot-c.slot);
+  const moved=rs.filter(r=>r.unit!==u.id).length, open=saved||allDetails()||openBuilds.has(i);
+  const lk=buildLockedFor(b,u), sv=isSavedBuild(b,u), pin=!saved&&pinned.has(i);
+  const btn=(act,on,label,icon)=>`<button type="button" class="bact${on?" on":""}" data-act="${act}" aria-pressed="${on}" title="${label}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></button>`;
+  const acts=saved
+    ? `<span class="bacts">${btn("unsave",false,"Delete this saved build and unlock its runes",ICON_TRASH)}</span>`
+    : `<span class="bacts">${btn("pin",pin,pin?"Unpin":"Pin to the top of the list",ICON_PIN)}${btn("lock",lk,lk?"Unlock these runes":"Lock these runes for "+u.name+" (other monsters won't use them)",lk?ICON_LOCK:ICON_UNLOCK)}${btn("save",sv,sv?"Saved for "+u.name:"Save this build for "+u.name+" (also locks its runes)",ICON_SAVE)}</span>`;
+  const head=saved?`<span class="rank">Saved</span>`:`<span class="chev" aria-hidden="true">▸</span><span class="rank">#${i+1}</span>${pin?`<span class="pinmark" title="Pinned">pinned</span>`:""}`;
+  return `<article class="build${i===0&&!saved?" best":""}${open?" open":""}${pin?" pinned":""}"${saved?' data-saved="'+u.id+'"':' data-i="'+i+'"'}><div class="buildhead"${saved?"":` role="button" tabindex="0" aria-expanded="${open}" title="${open?"Click to hide the runes":"Click to show the runes"}"`}>${head}<span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · ${b.sc!=null&&(saved?b.lin:lastGoal==="lin")?`score ${b.sc.toFixed(1)} · `:""}${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}${rs.length<b.ids.length?` · ${b.ids.length-rs.length} rune(s) no longer in your data`:""}</span>${acts}</div>
+      <div class="statline">${statCells(b.v,cur)}</div>${metricLine(b.v,cur,withRel(artsAp(b.arts||[],g),b),curAp)}
+      <div class="bdetail"${open?"":" hidden"}><div class="runelist">${rs.map(r=>{ const lo=lockOwner(r); return `<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%${lo?` · <span class="lockmark">locked${lo!==u.id?": "+esc((unitById.get(lo)||{}).name||"other monster"):""}</span>`:""}</span></div>`; }).join("")}</div>${b.arts&&(b.arts.some(Boolean)||b.relic)?artRow(b.arts,u,b.relic||0,b):""}</div></article>`;
+}
 function renderResults(top){
+  viewSaved=0;
   const u=selUnit, cur=statsOf(u,u.runes,towersVal()), g=selSkill(), curAp=withRel(artsAp(equippedIds(u),g),cur);
   let list=top.map((b,i)=>({b,i}));
   if(resSort.key&&resSort.dir){ const k=resSort.key, dir=resSort.dir; const sv=new Map(list.map(x=>[x, sortValue(x.b,k,g)])); list.sort((x,y)=>dir*(sv.get(x)-sv.get(y))||x.i-y.i); }
+  // pinned builds go first (in the order they were pinned), keeping their rank number
+  const pins=[...pinned]; list.sort((x,y)=>{ const a=pins.indexOf(x.i), c=pins.indexOf(y.i); return (a<0?1e9:a)-(c<0?1e9:c); });
   renderSortBar();
-  document.getElementById("results").innerHTML = list.map(({b,i})=>{
-    const rs=b.ids.map(id=>runeById.get(id)).sort((a,c)=>a.slot-c.slot);
-    const moved=rs.filter(r=>r.unit!==u.id).length;
-    const open=allDetails()||openBuilds.has(i);
-    return `<article class="build${i===0?" best":""}${open?" open":""}" data-i="${i}"><div class="buildhead" role="button" tabindex="0" aria-expanded="${open}" title="${open?"Click to hide the runes":"Click to show the runes"}"><span class="chev" aria-hidden="true">▸</span><span class="rank">#${i+1}</span><span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · ${lastGoal==="lin"?`score ${b.sc.toFixed(1)} · `:""}${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}</span></div>
-      <div class="statline">${statCells(b.v,cur)}</div>${metricLine(b.v,cur,withRel(artsAp(b.arts||[],g),b),curAp)}
-      <div class="bdetail"${open?"":" hidden"}><div class="runelist">${rs.map(r=>`<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%</span></div>`).join("")}</div>${b.arts&&(b.arts.some(Boolean)||b.relic)?artRow(b.arts,u,b.relic||0,b):""}</div></article>`;
-  }).join("");
+  document.getElementById("results").innerHTML = list.map(({b,i})=>buildHtml(b,i,u,cur,g,curAp,false)).join("");
 }
+/* ---------- locked runes, saved builds, pins (kept in this browser) ---------- */
+const ICON_PIN='<path d="M14.5 3.5l6 6-2.2.8-3.4 3.4.4 4.3-1.8 1.8-3.8-3.8L5 20.7 3.3 19l4.7-4.7L4.2 10.5 6 8.7l4.3.4 3.4-3.4z"/>';
+const ICON_LOCK='<path d="M7 10V7.5a5 5 0 0 1 10 0V10h1.5v11h-13V10zm2.2 0h5.6V7.5a2.8 2.8 0 0 0-5.6 0z"/>';
+const ICON_UNLOCK='<path d="M7 10V7.5a5 5 0 0 1 9.8-1.4l-2.1.6A2.8 2.8 0 0 0 9.2 7.5V10h9.3v11h-13V10z"/>';
+const ICON_SAVE='<path d="M6 3h12v18l-6-4.2L6 21z"/>';
+const ICON_TRASH='<path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z"/>';
+const lsGet=(k,d)=>{ try{ const v=JSON.parse(localStorage.getItem(k)); return v&&typeof v==="object"?v:d; }catch(e){ return d; } };
+const lsSet=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+let LOCKS=lsGet("runenwerk.locks",{}), SAVED=lsGet("runenwerk.saved",{}), viewSaved=0;
+const pinned=new Set();
+const lockOwner = r => +LOCKS[r.id]||0;
+const buildLockedFor = (b,u) => b.ids.length>0 && b.ids.every(id=>+LOCKS[id]===u.id);
+const isSavedBuild = (b,u) => { const s=SAVED[u.id]; return !!s && s.b.ids.length===b.ids.length && s.b.ids.every(id=>b.ids.includes(id)); };
+function saveLocks(){ lsSet("runenwerk.locks",LOCKS); updLockNote(); }
+function lockIds(ids,uid){ for(const id of ids) LOCKS[id]=uid; saveLocks(); }
+function unlockIds(ids,uid){ for(const id of ids) if(+LOCKS[id]===uid) delete LOCKS[id]; saveLocks(); }
+function updLockNote(){
+  const el=document.getElementById("oLockNote"); if(!el) return;
+  const n=Object.keys(LOCKS).length;
+  el.innerHTML = n ? `${n} rune${n===1?"":"s"} locked <button type="button" class="linkbtn" id="oUnlockAll">unlock all</button>` : "No runes locked yet. Use the lock on a build to reserve its runes.";
+}
+function renderSavedStrip(){
+  const el=document.getElementById("savedStrip"), ids=Object.keys(SAVED).map(Number).filter(id=>unitById.has(id));
+  el.hidden=!ids.length;
+  el.innerHTML = ids.length ? `<span class="lbl">Saved builds</span><div class="savedpics">${ids.map(id=>{ const u=unitById.get(id); return `<button type="button" class="savedpic${viewSaved===id?" on":""}" data-unit="${id}" title="Show the saved build of ${esc(u.name)}" aria-label="Saved build: ${esc(u.name)}">${tinyPortrait(u)}</button>`; }).join("")}</div>` : "";
+}
+function showSaved(id){
+  const s=SAVED[id], u=unitById.get(+id); if(!s||!u) return;
+  if(!selUnit||selUnit.id!==u.id) selectUnit(u.id);
+  viewSaved=u.id;
+  const cur=statsOf(u,u.runes,towersVal()), g=selSkill(), curAp=withRel(artsAp(equippedIds(u),g),cur);
+  document.getElementById("resSort").hidden=true;
+  document.getElementById("results").innerHTML = `<p class="note">Saved ${new Date(s.at).toLocaleDateString("en-US",{month:"short",day:"numeric"})} · stats as calculated when saved.${lastTop?` <button type="button" class="linkbtn" id="backToResults">Back to the results</button>`:""}</p>`+buildHtml(s.b,0,u,cur,g,curAp,true);
+  renderSavedStrip();
+  document.getElementById("results").scrollIntoView({block:"nearest"});
+}
+document.getElementById("savedStrip").addEventListener("click",e=>{ const b=e.target.closest(".savedpic"); if(b) showSaved(+b.dataset.unit); });
+document.getElementById("results").addEventListener("click",e=>{
+  const bt=e.target.closest(".bact"); if(!bt) return; e.stopPropagation();
+  const art=bt.closest(".build"), act=bt.dataset.act, u=selUnit; if(!u) return;
+  if(act==="unsave"){ const id=+art.dataset.saved, s=SAVED[id]; if(s){ unlockIds(s.b.ids,id); delete SAVED[id]; lsSet("runenwerk.saved",SAVED); } viewSaved=0; renderSavedStrip(); if(lastTop) renderResults(lastTop); else document.getElementById("results").innerHTML=""; return; }
+  const i=+art.dataset.i, b=lastTop&&lastTop[i]; if(!b) return;
+  if(act==="pin"){ if(pinned.has(i)) pinned.delete(i); else pinned.add(i); }
+  if(act==="lock"){ if(buildLockedFor(b,u)) unlockIds(b.ids,u.id); else lockIds(b.ids,u.id); }
+  if(act==="save"){
+    if(isSavedBuild(b,u)){ unlockIds(b.ids,u.id); delete SAVED[u.id]; }
+    else { const old=SAVED[u.id]; if(old) unlockIds(old.b.ids.filter(id=>!b.ids.includes(id)),u.id);
+      SAVED[u.id]={b:{...b, lin:lastGoal==="lin"}, at:Date.now()}; lockIds(b.ids,u.id); }
+    lsSet("runenwerk.saved",SAVED); renderSavedStrip();
+  }
+  renderResults(lastTop);
+});
+document.getElementById("results").addEventListener("click",e=>{ if(e.target.id==="backToResults"&&lastTop) { renderResults(lastTop); renderSavedStrip(); } });
+document.getElementById("optForm").addEventListener("click",e=>{ if(e.target.id!=="oUnlockAll") return; LOCKS={}; saveLocks(); if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop); });
 document.getElementById("resSort").addEventListener("click",e=>{
   const c=e.target.closest(".sortchip"); if(!c||!lastTop) return;
   const k=c.dataset.k;
