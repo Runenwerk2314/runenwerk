@@ -250,17 +250,43 @@ function fillRuneFilters(){
 function renderRunes(reset){
   if(reset) runeShown=100;
   const g=id=>document.getElementById(id).value;
-  const fs=g("fSet"), sl=g("fSlot"), fm=g("fMain"), fl=g("fLoc"), fsub=g("fSub"), mn=+g("fMin")||0, so=g("fSort");
+  const fs=g("fSet"), sl=g("fSlot"), fm=g("fMain"), fl=g("fLoc"), fsub=g("fSub"), mn=+g("fMin")||0;
   let L=DB.runes.filter(r=>(!fs||r.set==fs)&&(!sl||r.slot==sl)&&(!fm||r.main[0]==fm)&&(!fl||(fl==="inv"?!r.unit:!!r.unit))&&(!fsub||r.subs.some(s=>s.t==fsub)||(r.innate&&r.innate[0]==fsub))&&r.eff>=mn);
-  const spd=r=>r.subs.reduce((a,s)=>a+(s.t===8?s.v+s.grind:0),0)+(r.innate&&r.innate[0]===8?r.innate[1]:0);
-  const key={eff:r=>r.eff,effMax:r=>r.effMax,spd,lvl:r=>r.level}[so];
-  L.sort((a,b)=>key(b)-key(a));
+  // default order: efficiency, highest first; a sort chip overrides it (runes without that substat go last)
+  L.sort((a,b)=>b.eff-a.eff);
+  if(runeSort.key&&runeSort.dir){ const k=runeSort.key, dir=runeSort.dir, pre=document.getElementById("rBeforeGrind").checked;
+    const val=new Map(L.map(r=>[r, runeSortVal(r,k,pre)]));
+    L.sort((a,b)=>{ const x=val.get(a), y=val.get(b); if(x==null||y==null) return (x==null)-(y==null); return dir*(x-y); }); }
+  renderRuneSort();
   document.getElementById("runeCount").textContent = L.length+" runes";
   const rows=L.slice(0,runeShown).map(r=>`<tr><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="num">${r.slot}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${esc(mainTxt(r))}</td><td>${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td>${esc(runeLoc(r))}</td></tr>`).join("");
   document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th class="num">Slot</th><th>Level</th><th>Main stat</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th>Location</th></tr></thead><tbody>${rows||`<tr><td colspan="8" class="empty">No runes match these filters.</td></tr>`}</tbody>`;
   document.getElementById("moreRunes").hidden = L.length<=runeShown;
 }
 
+// rune sort chips: substat keys are stat IDs; the value is the substat (with grind unless "before grind") plus the innate stat of the same type
+const RUNE_SORT=[[1,"HP"],[2,"HP%"],[3,"ATK"],[4,"ATK%"],[5,"DEF"],[6,"DEF%"],[8,"SPD"],[9,"CRI Rate"],[10,"CRI Dmg"],[11,"RES"],[12,"ACC"],["eff","Eff."],["effMax","Max"],["lvl","Level"]];
+let runeSort={key:null, dir:0};
+function runeSortVal(r, k, preGrind){
+  if(k==="eff") return r.eff; if(k==="effMax") return r.effMax; if(k==="lvl") return r.level;
+  let v=null; for(const s of r.subs) if(s.t===k) v=(v||0)+s.v+(preGrind?0:s.grind);
+  if(r.innate&&r.innate[0]===k) v=(v||0)+r.innate[1];
+  return v;
+}
+function renderRuneSort(){
+  const el=document.getElementById("runeSort"), pre=document.getElementById("rBeforeGrind");
+  const chips=RUNE_SORT.map(([k,l])=>{ const on=runeSort.key===k&&runeSort.dir, arrow=on?(runeSort.dir<0?"▼":"▲"):"⇅";
+    return `<button type="button" class="sortchip${on?" on":""}" data-k="${k}" aria-pressed="${!!on}" title="${on?(runeSort.dir<0?"Highest first · click for lowest first":"Lowest first · click to go back to efficiency order"):"Click: highest first"}">${esc(l)}<span class="arr" aria-hidden="true">${arrow}</span></button>`; }).join("");
+  const checked=pre?pre.checked:false;
+  el.innerHTML=`<span class="lbl">Sort results</span><div class="sortchips">${chips}</div><label class="check" title="Sort substats by their rolled value, without grinds"><input type="checkbox" id="rBeforeGrind"${checked?" checked":""}> before grind</label>`;
+}
+document.getElementById("runeSort").addEventListener("click",e=>{
+  const c=e.target.closest(".sortchip"); if(!c) return;
+  const k=isNaN(+c.dataset.k)?c.dataset.k:+c.dataset.k;
+  if(runeSort.key!==k) runeSort={key:k, dir:-1}; else if(runeSort.dir===-1) runeSort.dir=1; else runeSort={key:null, dir:0};
+  renderRunes(true);
+});
+document.getElementById("runeSort").addEventListener("change",e=>{ if(e.target.id==="rBeforeGrind") renderRunes(true); });
 function renderMonsters(){
   const q=document.getElementById("mSearch").value.trim().toLowerCase(), st=document.getElementById("mStars").value, only=document.getElementById("mRuned").checked;
   const L=DB.units.filter(u=>(!q||u.name.toLowerCase().includes(q)||(u.baseName||"").toLowerCase().includes(q))&&(!st||(st==="4"?u.stars<=4:u.stars==st))&&(!only||u.runes.length));
@@ -729,7 +755,7 @@ const forgetData=()=>{ try{localStorage.removeItem("runenwerk.data"); localStora
 document.getElementById("forgetBtn").addEventListener("click",forgetData);
 document.getElementById("forgetTop").addEventListener("click",forgetData);
 
-["fSet","fSlot","fMain","fLoc","fSub","fMin","fSort"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderRunes(true)));
+["fSet","fSlot","fMain","fLoc","fSub","fMin"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderRunes(true)));
 document.getElementById("moreRunes").addEventListener("click",()=>{ runeShown+=100; renderRunes(false); });
 ["mSearch","mStars","mRuned"].forEach(id=>document.getElementById(id).addEventListener("input",renderMonsters));
 const openUnit=id=>{ showTab("optimizer"); document.getElementById("oSearch").value=""; closePicker(); selectUnit(id); };
