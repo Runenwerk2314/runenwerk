@@ -353,6 +353,7 @@ function selectUnit(id){
   if(changed){
     curSkills=dmgSkills(u);
     document.getElementById("oSkill").innerHTML = curSkills.length ? `<option value="">– none –</option>`+curSkills.map((g,i)=>`<option value="${i}">S${g.sk.slot} · ${esc(g.sk.name)}${g.hits>1?` (${g.hits} hits)`:""}</option>`).join("") : `<option value="">No damage formula for this monster</option>`;
+    document.getElementById("oSkill").value="";
     lastTop=null;
   }
   document.getElementById("curBuild").innerHTML = `<div class="buildhead">${unitPortrait(u,"big")}<div class="bhtxt"><strong style="font:700 22px var(--f-display)">${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><button type="button" class="btn" id="oChange">Change monster</button></div><div class="statline">${statCells(s)}</div>${metricLine(s)}`;
@@ -402,7 +403,7 @@ function runOptimizer(ev){
   const setBonus={}, setNeed={};
   for(const [k,v] of Object.entries(SETS)){ if(v[1]>0){ setNeed[k]=v[1]; setBonus[k]=Array.from(setBonusVec(+k,u.base)); } }
   if(worker) worker.terminate();
-  worker=new Worker("assets/optimizer.worker.js");
+  worker=new Worker("assets/optimizer.worker.js?v=dev");
   const status=document.getElementById("oStatus"), prog=document.getElementById("oProg");
   document.getElementById("oRun").disabled=true; document.getElementById("oStop").disabled=false;
   const t0=performance.now(); prog.style.width="0";
