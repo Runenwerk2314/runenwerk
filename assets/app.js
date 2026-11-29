@@ -46,7 +46,7 @@ function normRune(r, unitId){
   if(innate) ratio += innate[1]/SUBMAX6[innate[0]];
   const eff = ratio/2.8*100;
   const open = Math.max(Math.ceil((12-r.upgrade_curr)/3),0);
-  return {id:r.rune_id, slot:r.slot_no, set:r.set_id, stars, ancient:r.class>10, grade:r.rank%10, level:r.upgrade_curr,
+  return {id:r.rune_id, slot:r.slot_no, set:r.set_id, stars, ancient:r.class>10, grade:(r.extra||r.rank)%10, level:r.upgrade_curr,
     main, innate, subs, unit:unitId||0, eff, effMax: eff + open*0.2/2.8*100};
 }
 // only what the optimizer needs: kind (1 element, 2 archetype), element / archetype (98 = any), main stat, substats, owner
@@ -261,7 +261,8 @@ function renderOverview(){
 let runeShown=100;
 function fillRuneFilters(){
   const sets=[...new Set(DB.runes.map(r=>r.set))].sort((a,b)=>setName(a).localeCompare(setName(b)));
-  document.getElementById("fSet").innerHTML = `<option value="">All</option>`+sets.map(s=>`<option value="${s}">${esc(setName(s))}</option>`).join("");
+  document.getElementById("fSet").innerHTML = `<div class="mselact"><span class="note">none ticked = all</span><button type="button" class="chip" data-all="1">Clear</button></div>`+sets.map(s=>`<label class="check"><input type="checkbox" value="${s}"> ${esc(setName(s))}</label>`).join("");
+  updSetSum();
   const st=Object.entries(STATN).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join("");
   document.getElementById("fMain").innerHTML = `<option value="">All</option>`+st;
   document.getElementById("fSub").innerHTML = `<option value="">any</option>`+st;
@@ -269,8 +270,8 @@ function fillRuneFilters(){
 function renderRunes(reset){
   if(reset) runeShown=100;
   const g=id=>document.getElementById(id).value;
-  const fs=g("fSet"), sl=g("fSlot"), fm=g("fMain"), fl=g("fLoc"), fsub=g("fSub"), mn=+g("fMin")||0;
-  let L=DB.runes.filter(r=>(!fs||r.set==fs)&&(!sl||r.slot==sl)&&(!fm||r.main[0]==fm)&&(!fl||(fl==="inv"?!r.unit:!!r.unit))&&(!fsub||r.subs.some(s=>s.t==fsub)||(r.innate&&r.innate[0]==fsub))&&r.eff>=mn);
+  const fs=selSets(), fg=g("fGrade"), sl=g("fSlot"), fm=g("fMain"), fl=g("fLoc"), fsub=g("fSub"), mn=+g("fMin")||0;
+  let L=DB.runes.filter(r=>(!fs||fs.has(r.set))&&(!fg||(fg==="anc"?r.ancient:r.grade==fg))&&(!sl||r.slot==sl)&&(!fm||r.main[0]==fm)&&(!fl||(fl==="inv"?!r.unit:!!r.unit))&&(!fsub||r.subs.some(s=>s.t==fsub)||(r.innate&&r.innate[0]==fsub))&&r.eff>=mn);
   const mine=!!(document.getElementById("rMyStones")||{}).checked, gp=r=>grindPot(r,mine);
   // default order: efficiency, highest first; a sort chip overrides it (runes without that substat go last)
   L.sort((a,b)=>b.eff-a.eff);
@@ -279,10 +280,21 @@ function renderRunes(reset){
     L.sort((a,b)=>{ const x=val.get(a), y=val.get(b); if(x==null||y==null) return (x==null)-(y==null); return dir*(x-y); }); }
   renderRuneSort();
   document.getElementById("runeCount").textContent = L.length+" runes";
-  const rows=L.slice(0,runeShown).map(r=>`<tr><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="num">${r.slot}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${esc(mainTxt(r))}</td><td>${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td class="num">${pct(gp(r))}</td><td>${r.unit&&unitById.get(r.unit)?tinyPortrait(unitById.get(r.unit)):""}${esc(runeLoc(r))}</td></tr>`).join("");
-  document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th class="num">Slot</th><th>Level</th><th>Main stat</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th class="num" title="${mine?"Max % plus the best grinds from the grindstones you own":"Max % plus a max Legend grind on every grindable substat"}">Grind %</th><th>Location</th></tr></thead><tbody>${rows||`<tr><td colspan="9" class="empty">No runes match these filters.</td></tr>`}</tbody>`;
+  const rows=L.slice(0,runeShown).map(r=>`<tr><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="gradecell">${gradeIcon(r)}</td><td class="num">${r.slot}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${esc(mainTxt(r))}</td><td>${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td class="num">${pct(gp(r))}</td><td>${r.unit&&unitById.get(r.unit)?tinyPortrait(unitById.get(r.unit)):""}${esc(runeLoc(r))}</td></tr>`).join("");
+  document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th>Grade</th><th class="num">Slot</th><th>Level</th><th>Main stat</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th class="num" title="${mine?"Max % plus the best grinds from the grindstones you own":"Max % plus a max Legend grind on every grindable substat"}">Grind %</th><th>Location</th></tr></thead><tbody>${rows||`<tr><td colspan="10" class="empty">No runes match these filters.</td></tr>`}</tbody>`;
   document.getElementById("moreRunes").hidden = L.length<=runeShown;
 }
+
+// set filter (several sets at once): no box ticked = all sets
+function selSets(){ const v=[...document.querySelectorAll("#fSet input:checked")].map(i=>+i.value); return v.length?new Set(v):null; }
+function updSetSum(){ const v=[...document.querySelectorAll("#fSet input:checked")].map(i=>setName(+i.value)); document.getElementById("fSetSum").textContent = !v.length?"All":v.length<=2?v.join(" + "):v.length+" sets"; }
+document.getElementById("fSet").addEventListener("change",()=>{ updSetSum(); renderRunes(true); });
+document.getElementById("fSet").addEventListener("click",e=>{ const b=e.target.closest("[data-all]"); if(!b) return; document.querySelectorAll("#fSet input").forEach(i=>i.checked=false); updSetSum(); renderRunes(true); });
+document.addEventListener("click",e=>{ const d=document.getElementById("fSetBox"); if(d.open&&!d.contains(e.target)) d.open=false; });
+// grade = original quality of the rune (export "extra"), shown as a rune stone tinted by grade
+const GRADE=[null,["Normal","g1"],["Magic","g2"],["Rare","g3"],["Hero","g4"],["Legend","g5"]];
+const RUNE_ICON='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path class="rs" d="M8 1.2h8.4l6.3 6v9.6l-6.3 6H7.6l-6.3-6V7.2z"/><path class="rf" d="M8.7 3.3h7.1l4.8 4.6v8.2l-4.8 4.6H8.3l-4.9-4.6V7.9z"/><g class="rg" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="M9 13.4C10.6 9.6 14.6 7.6 18.4 8.6"/><path d="M9.6 13.6c2.4-2 5.6-2.6 8.8-1.6"/><path d="M10.2 14c2-.6 4.2-.4 6.2.7-1.9 1.8-4.6 2.5-7 1.8"/><path d="M5.8 14.6l1.6 2.2 2-2.6"/></g></svg>';
+function gradeIcon(r){ const g=GRADE[r.grade]||GRADE[1]; const t=(r.ancient?"Ancient ":"")+g[0]; return `<span class="rgrade ${g[1]}${r.ancient?" anc":""}" title="${t}" aria-label="${t}">${RUNE_ICON}</span>`; }
 
 // rune sort chips: substat keys are stat IDs; the value is the substat (with grind unless "before grind") plus the innate stat of the same type
 const RUNE_SORT=[[1,"HP"],[2,"HP%"],[3,"ATK"],[4,"ATK%"],[5,"DEF"],[6,"DEF%"],[8,"SPD"],[9,"CRI Rate"],[10,"CRI Dmg"],[11,"RES"],[12,"ACC"],["eff","Eff."],["effMax","Max"],["grind","Grind"],["lvl","Level"]];
@@ -775,7 +787,7 @@ const forgetData=()=>{ try{localStorage.removeItem("runenwerk.data"); localStora
 document.getElementById("forgetBtn").addEventListener("click",forgetData);
 document.getElementById("forgetTop").addEventListener("click",forgetData);
 
-["fSet","fSlot","fMain","fLoc","fSub","fMin"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderRunes(true)));
+["fGrade","fSlot","fMain","fLoc","fSub","fMin"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderRunes(true)));
 document.getElementById("moreRunes").addEventListener("click",()=>{ runeShown+=100; renderRunes(false); });
 ["mSearch","mStars","mRuned"].forEach(id=>document.getElementById(id).addEventListener("input",renderMonsters));
 const openUnit=id=>{ showTab("optimizer"); document.getElementById("oSearch").value=""; closePicker(); selectUnit(id); };

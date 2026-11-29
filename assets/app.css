@@ -233,3 +233,23 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .artrows .lbl{min-width:0}
 .artlist .acard{border-style:dashed;align-content:start}
 .artlist .acard.moved{border-style:solid}
+
+/* multi-select (sets) */
+.msel{position:relative}
+.msel summary{list-style:none;cursor:pointer;font:14px var(--f-body);border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:6px 26px 6px 8px;min-width:150px;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;position:relative}
+.msel summary::-webkit-details-marker{display:none}
+.msel summary::after{content:"▾";position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--muted)}
+.msel[open] summary{border-color:var(--teal)}
+.mselpop{position:absolute;z-index:20;top:calc(100% + 4px);left:0;min-width:200px;max-height:320px;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);padding:8px;display:grid;gap:2px}
+.mselpop .check{padding:3px 4px;border-radius:6px;white-space:nowrap;text-transform:none;letter-spacing:normal;font-size:13px;font-weight:400;color:var(--fg);cursor:pointer}
+.mselpop .check:hover{background:var(--sunk)}
+.mselact{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 4px 6px;border-bottom:1px solid var(--line);margin-bottom:4px}
+/* rune grade icon */
+.gradecell{line-height:0}
+.rgrade{display:inline-flex;--gc:#8a8a8a}
+.rgrade .rs{fill:#3b3a40}
+.rgrade .rf{fill:#8f95a3}
+.rgrade .rg{stroke:var(--gc)}
+.rgrade.g2{--gc:#3fae4f}.rgrade.g3{--gc:#2a8ff0}.rgrade.g4{--gc:#a54ee0}.rgrade.g5{--gc:#f0821e}
+.rgrade.anc .rs{fill:#6b4f1d}
+.rgrade svg{filter:drop-shadow(0 0 2px var(--gc))}
