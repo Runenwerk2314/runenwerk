@@ -122,6 +122,7 @@
         <label class="toggle"><input type="checkbox" id="oAwak" role="switch"><span class="track" aria-hidden="true"></span>Only awakened</label>
       </div>
       <div class="mcards" id="oResults" role="listbox" aria-label="Monsters" hidden></div>
+      <div class="savedstrip" id="savedStrip" hidden></div>
     </div>
     <div class="opt">
       <form class="panel optform" id="optForm">
@@ -162,6 +163,8 @@
           <label class="check"><input type="checkbox" id="oOthers" checked> allow runes from other monsters</label>
           <label class="check" title="Unequipped runes only (plus the monster's own runes)"><input type="checkbox" id="oInvOnly"> use only runes from inventory</label>
           <label class="check" title="Runes worn by monsters in your Monster Storage (plus the monster's own runes). Tick both boxes to use inventory and storage runes together."><input type="checkbox" id="oStoOnly"> use only runes from storage monsters</label>
+          <label class="check" title="Locked runes are reserved for the monster that locked them. Tick to let this search use them anyway."><input type="checkbox" id="oUseLocked"> use locked runes</label>
+          <p class="note" id="oLockNote"></p>
           <label class="check"><input type="checkbox" id="oOnly12" checked> only runes +12 and up</label>
           <div class="field"><label for="oDepth">Search depth</label><select id="oDepth"><option value="25">Fast (25 per slot)</option><option value="45">Normal (45 per slot)</option><option value="80">Thorough (80 per slot)</option><option value="150">Deep (150 per slot)</option><option value="0" selected>Limitless (every rune)</option></select></div>
           <label class="check" title="A rune is dominated when another rune of the same set in the same slot is at least as good in every stat that matters for this search."><input type="checkbox" id="oDominated" checked> exclude dominated runes</label>
