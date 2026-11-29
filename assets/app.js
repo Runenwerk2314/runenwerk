@@ -344,7 +344,7 @@ const artGradeHtml = a => a.grade ? `<span class="agrade g${a.grade}">${GRADE_N[
 const artEffMax = a => artEff(a) + Math.max(Math.ceil((12-(a.level||0))/3),0)*12.5;
 let artShown=100, artSort={key:null, dir:0};
 // sort chips: efficiency, level and the effects people sort by most; any other effect via "Has effect" + the Effect chip
-const ART_SORT=[["eff","Eff."],["effMax","Max"],["lvl","Level"],[400,"S1 CD"],[401,"S2 CD"],[402,"S3 CD"],[403,"S4 CD"],[410,"S3/S4 CD"],[411,"First atk CD"],[224,"1-target CD"],[222,"CD HP high"],[223,"CD HP low"],[218,"Add HP"],[219,"Add ATK"],[220,"Add DEF"],[221,"Add SPD"],[215,"Life Drain"],[214,"CD received"]];
+const ART_SORT=[["eff","Eff."],["effMax","Max"],["lvl","Level"],[400,"S1 CD"],[401,"S2 CD"],[410,"S3/S4 CD"],[411,"First atk CD"],[224,"1-target CD"],[222,"CD HP high"],[223,"CD HP low"],[218,"Add HP"],[219,"Add ATK"],[220,"Add DEF"],[221,"Add SPD"],[215,"Life Drain"],[214,"CD received"]];
 const artEffVal = (a,t) => { let v=null; for(const [x,y] of a.subs) if(x===t) v=(v||0)+y; return v; };
 function artSortVal(a,k){ if(k==="eff") return artEff(a); if(k==="effMax") return artEffMax(a); if(k==="lvl") return a.level||0; if(k==="sel"){ const t=+document.getElementById("aEff").value; return t?artEffVal(a,t):null; } return artEffVal(a,k); }
 function fillArtFilters(){
