@@ -362,7 +362,7 @@ function selectUnit(id){
   }
   document.getElementById("curBuild").innerHTML = `<div class="buildhead">${unitPortrait(u,"big")}<div class="bhtxt"><strong style="font:700 22px var(--f-display)">${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><button type="button" class="btn" id="oChange">Change monster</button></div><div class="statline">${statCells(s)}</div>${metricLine(s)}`;
   document.getElementById("oChange").onclick=()=>{ const i=document.getElementById("oSearch"); i.focus(); openPicker(); document.getElementById("mPick").scrollIntoView({block:"nearest"}); };
-  if(changed) document.getElementById("results").innerHTML = ""; else if(lastTop) renderResults(lastTop);
+  if(changed){ document.getElementById("results").innerHTML = ""; renderSortBar(); } else if(lastTop) renderResults(lastTop);
 }
 function readOptions(){
   const num=id=>{const v=document.getElementById(id).value; return v===""?null:+v;};
@@ -456,7 +456,7 @@ function runOptimizer(ev){
     prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
     const secs=((performance.now()-t0)/1000).toFixed(1);
     status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${proven?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(v)} checked in full, the rest ruled out by math)${simNote}` : (empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-    lastTop=top; lastGoal=gv; renderResults(top); stopWorkers();
+    lastTop=top; lastGoal=gv; resSort={key:null, dir:0}; renderResults(top); stopWorkers();
   }
   const msg={base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, maxs:o.maxs, w:o.weights, norm, wEff:o.wEff, topK, INT:INTANGIBLE,
     goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null, parts:W, timeLimit:o.depth===0?60000:25000};
@@ -465,10 +465,28 @@ function runOptimizer(ev){
 let workers=[];
 function stopWorkers(){ for(const x of workers) x.terminate(); workers=[]; }
 function bigNum(x){ if(x<1e4) return fmt(x); const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1e3,"thousand"]]; for(const [d,n] of u) if(x>=d) return (x/d).toFixed(x/d<10?1:0)+" "+n; return fmt(x); }
-let lastTop=null, lastGoal="lin";
+let lastTop=null, lastGoal="lin", resSort={key:null, dir:0};
+const SORT_KEYS=[["hp","HP"],["atk","ATK"],["def","DEF"],["spd","SPD"],["cr","CRI Rate"],["cd","CRI Dmg"],["res","RES"],["acc","ACC"],["dmg","DMG"],["avg","Avg DMG"],["ehp","E.HP"],["ehpb","E.HP DEF break"],["eff","Eff."]];
+function sortValue(b, key, g){
+  const i=VK.indexOf(key);
+  if(i>=0) return CAP_IDX.includes(i) ? Math.min(b.v[i],CAP)+b.v[i]*1e-6 : b.v[i];
+  if(key==="eff") return avgEff(b.ids.map(id=>runeById.get(id)).filter(Boolean));
+  return metricsOf(b.v,g)[key] ?? 0;
+}
+function renderSortBar(){
+  const el=document.getElementById("resSort");
+  if(!lastTop||!lastTop.length){ el.hidden=true; el.innerHTML=""; return; }
+  el.hidden=false;
+  el.innerHTML=`<span class="lbl">Sort results</span><div class="sortchips">${SORT_KEYS.map(([k,l])=>{ const on=resSort.key===k&&resSort.dir;
+    const arrow=on?(resSort.dir<0?"▼":"▲"):"⇅";
+    return `<button type="button" class="sortchip${on?" on":""}" data-k="${k}" aria-pressed="${!!on}" title="${on?(resSort.dir<0?"Highest first · click for lowest first":"Lowest first · click to restore the optimizer order"):"Click: highest first"}">${esc(l)}<span class="arr" aria-hidden="true">${arrow}</span></button>`; }).join("")}</div>`;
+}
 function renderResults(top){
-  const u=selUnit, cur=statsOf(u,u.runes,towersVal());
-  document.getElementById("results").innerHTML = top.map((b,i)=>{
+  const u=selUnit, cur=statsOf(u,u.runes,towersVal()), g=selSkill();
+  let list=top.map((b,i)=>({b,i}));
+  if(resSort.key&&resSort.dir){ const k=resSort.key, dir=resSort.dir; const sv=new Map(list.map(x=>[x, sortValue(x.b,k,g)])); list.sort((x,y)=>dir*(sv.get(x)-sv.get(y))||x.i-y.i); }
+  renderSortBar();
+  document.getElementById("results").innerHTML = list.map(({b,i})=>{
     const rs=b.ids.map(id=>runeById.get(id)).sort((a,c)=>a.slot-c.slot);
     const moved=rs.filter(r=>r.unit!==u.id).length;
     return `<article class="build${i===0?" best":""}"><div class="buildhead"><span class="rank">#${i+1}</span><span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · ${lastGoal==="lin"?`score ${b.sc.toFixed(1)} · `:""}${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}</span></div>
@@ -476,6 +494,12 @@ function renderResults(top){
       <div class="runelist">${rs.map(r=>`<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%</span></div>`).join("")}</div></article>`;
   }).join("");
 }
+document.getElementById("resSort").addEventListener("click",e=>{
+  const c=e.target.closest(".sortchip"); if(!c||!lastTop) return;
+  const k=c.dataset.k;
+  if(resSort.key!==k) resSort={key:k, dir:-1}; else if(resSort.dir===-1) resSort.dir=1; else resSort={key:null, dir:0};
+  renderResults(lastTop);
+});
 
 /* ---------- wiring ---------- */
 const TABS=["overview","runes","monsters","bestiary","optimizer"];

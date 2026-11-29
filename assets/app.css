@@ -207,3 +207,13 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .mmrow{display:flex;align-items:center;gap:6px}
 .mmrow input{width:100%;min-width:0}
 .mmrow span{color:var(--muted)}
+/* result sort bar */
+.sortbar{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.sortbar .lbl{font:600 12px var(--f-body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.sortchips{display:flex;flex-wrap:wrap;gap:6px;min-width:0;flex:1}
+@media (max-width:640px){.sortchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px}}
+.sortchip{flex:none;display:inline-flex;align-items:center;gap:6px;font:600 12px var(--f-body);padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--sunk);color:var(--fg);cursor:pointer;white-space:nowrap}
+.sortchip:hover{border-color:var(--accent)}
+.sortchip .arr{color:var(--muted);font-size:10px}
+.sortchip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.sortchip.on .arr{color:var(--accent)}
