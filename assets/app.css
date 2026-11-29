@@ -251,5 +251,4 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .rgrade .rf{fill:#8f95a3}
 .rgrade .rg{stroke:var(--gc)}
 .rgrade.g2{--gc:#3fae4f}.rgrade.g3{--gc:#2a8ff0}.rgrade.g4{--gc:#a54ee0}.rgrade.g5{--gc:#f0821e}
-.rgrade.anc .rs{fill:#6b4f1d}
 .rgrade svg{filter:drop-shadow(0 0 2px var(--gc))}

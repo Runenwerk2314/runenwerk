@@ -271,7 +271,7 @@ function renderRunes(reset){
   if(reset) runeShown=100;
   const g=id=>document.getElementById(id).value;
   const fs=selSets(), fg=g("fGrade"), sl=g("fSlot"), fm=g("fMain"), fl=g("fLoc"), fsub=g("fSub"), mn=+g("fMin")||0;
-  let L=DB.runes.filter(r=>(!fs||fs.has(r.set))&&(!fg||(fg==="anc"?r.ancient:r.grade==fg))&&(!sl||r.slot==sl)&&(!fm||r.main[0]==fm)&&(!fl||(fl==="inv"?!r.unit:!!r.unit))&&(!fsub||r.subs.some(s=>s.t==fsub)||(r.innate&&r.innate[0]==fsub))&&r.eff>=mn);
+  let L=DB.runes.filter(r=>(!fs||fs.has(r.set))&&(!fg||r.grade==fg)&&(!sl||r.slot==sl)&&(!fm||r.main[0]==fm)&&(!fl||(fl==="inv"?!r.unit:!!r.unit))&&(!fsub||r.subs.some(s=>s.t==fsub)||(r.innate&&r.innate[0]==fsub))&&r.eff>=mn);
   const mine=!!(document.getElementById("rMyStones")||{}).checked, gp=r=>grindPot(r,mine);
   // default order: efficiency, highest first; a sort chip overrides it (runes without that substat go last)
   L.sort((a,b)=>b.eff-a.eff);
@@ -294,7 +294,7 @@ document.addEventListener("click",e=>{ const d=document.getElementById("fSetBox"
 // grade = original quality of the rune (export "extra"), shown as a rune stone tinted by grade
 const GRADE=[null,["Normal","g1"],["Magic","g2"],["Rare","g3"],["Hero","g4"],["Legend","g5"]];
 const RUNE_ICON='<svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path class="rs" d="M8 1.2h8.4l6.3 6v9.6l-6.3 6H7.6l-6.3-6V7.2z"/><path class="rf" d="M8.7 3.3h7.1l4.8 4.6v8.2l-4.8 4.6H8.3l-4.9-4.6V7.9z"/><g class="rg" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="M9 13.4C10.6 9.6 14.6 7.6 18.4 8.6"/><path d="M9.6 13.6c2.4-2 5.6-2.6 8.8-1.6"/><path d="M10.2 14c2-.6 4.2-.4 6.2.7-1.9 1.8-4.6 2.5-7 1.8"/><path d="M5.8 14.6l1.6 2.2 2-2.6"/></g></svg>';
-function gradeIcon(r){ const g=GRADE[r.grade]||GRADE[1]; const t=(r.ancient?"Ancient ":"")+g[0]; return `<span class="rgrade ${g[1]}${r.ancient?" anc":""}" title="${t}" aria-label="${t}">${RUNE_ICON}</span>`; }
+function gradeIcon(r){ const g=GRADE[r.grade]||GRADE[1]; const t=g[0]; return `<span class="rgrade ${g[1]}" title="${t}" aria-label="${t}">${RUNE_ICON}</span>`; }
 
 // rune sort chips: substat keys are stat IDs; the value is the substat (with grind unless "before grind") plus the innate stat of the same type
 const RUNE_SORT=[[1,"HP"],[2,"HP%"],[3,"ATK"],[4,"ATK%"],[5,"DEF"],[6,"DEF%"],[8,"SPD"],[9,"CRI Rate"],[10,"CRI Dmg"],[11,"RES"],[12,"ACC"],["eff","Eff."],["effMax","Max"],["grind","Grind"],["lvl","Level"]];
