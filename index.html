@@ -16,6 +16,7 @@
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
       <button role="tab" data-tab="runes" aria-selected="false">Runes</button>
+      <button role="tab" data-tab="artifacts" aria-selected="false">Artifacts</button>
       <button role="tab" data-tab="monsters" aria-selected="false">Monsters</button>
       <button role="tab" data-tab="bestiary" aria-selected="false">Bestiary</button>
       <button role="tab" data-tab="optimizer" aria-selected="false">Optimizer</button>
@@ -64,6 +65,24 @@
     <div class="sortbar" id="runeSort"></div>
     <div class="tablebox"><table id="runeTable"></table></div>
     <div><button class="btn" id="moreRunes" type="button">Show 100 more</button></div>
+  </section>
+
+  <!-- ARTIFACTS -->
+  <section class="view" id="v-artifacts" hidden>
+    <div><h2>Artifacts</h2><p class="lede">All your artifacts with their effects. Efficiency works like for runes: every effect compared with its best possible roll, out of 8 rolls (4 at the start, 4 power-ups up to +12). “Max” adds the power-ups still open as max rolls. Grade is the artifact’s original grade.</p></div>
+    <div class="filters panel">
+      <div class="field"><label for="aType">Type</label><select id="aType"><option value="">All</option><option value="1">Element</option><option value="2">Archetype</option></select></div>
+      <div class="field"><span class="lbl" id="aKindLbl">Element / Archetype</span><details class="msel" id="aKindBox"><summary aria-labelledby="aKindLbl" id="aKindSum">All</summary><div class="mselpop" id="aKind" role="group" aria-labelledby="aKindLbl"></div></details></div>
+      <div class="field"><label for="aMain">Main stat</label><select id="aMain"><option value="">All</option><option value="100">HP</option><option value="101">ATK</option><option value="102">DEF</option></select></div>
+      <div class="field"><label for="aGrade">Grade</label><select id="aGrade"><option value="">All</option><option value="3">Rare</option><option value="4">Hero</option><option value="5">Legend</option></select></div>
+      <div class="field"><label for="aLoc">Location</label><select id="aLoc"><option value="">All</option><option value="inv">Inventory</option><option value="eq">Equipped</option></select></div>
+      <div class="field"><label for="aEff">Has effect</label><select id="aEff"></select></div>
+      <div class="field"><label for="aMin">Min. efficiency %</label><input id="aMin" type="number" min="0" max="150" value="0"></div>
+      <span class="note" id="artCount"></span>
+    </div>
+    <div class="sortbar" id="artSort"></div>
+    <div class="tablebox"><table id="artTable"></table></div>
+    <div><button class="btn" id="moreArts" type="button">Show 100 more</button></div>
   </section>
 
   <!-- MONSTERS -->
