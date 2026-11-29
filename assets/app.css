@@ -254,3 +254,12 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .slotg .n{font-variant-numeric:tabular-nums;font-weight:600;font-size:13px;color:var(--muted)}
 .slotg.g1{--gc:#9a978f}.slotg.g2{--gc:#3fae4f}.slotg.g3{--gc:#21a3ad}.slotg.g4{--gc:#b14be0}.slotg.g5{--gc:#f08a1e}
 .slotg.g0 .on{fill:none;stroke:var(--muted);stroke-dasharray:1.5 1}
+/* artifacts tab */
+.akind{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-weight:600}
+.akind img{flex:none}
+.aarch{flex:none;fill:var(--muted)}
+.aarch.s1{fill:#d0573f}.aarch.s2{fill:#4f86c6}.aarch.s3{fill:#3fa35a}.aarch.s4{fill:#c79a2a}
+.agrade{display:inline-block;padding:1px 7px;border-radius:999px;font-size:12px;font-weight:700;color:#fff;background:#9a978f}
+.agrade.g2{background:#3fae4f}.agrade.g3{background:#21a3ad}.agrade.g4{background:#b14be0}.agrade.g5{background:#f08a1e}
+#artTable .subs{display:flex;flex-direction:column;gap:2px}
+#artTable .subs .hl{color:var(--accent);font-weight:700}

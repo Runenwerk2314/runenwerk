@@ -51,7 +51,7 @@ function normRune(r, unitId){
 }
 // only what the optimizer needs: kind (1 element, 2 archetype), element / archetype (98 = any), main stat, substats, owner
 function normArt(a, unitId){
-  return {id:a.rid, kind:a.type, el:a.attribute, style:a.unit_style, main:[a.pri_effect[0], a.pri_effect[1]], subs:(a.sec_effects||[]).map(x=>[x[0],x[1]]), unit:unitId||0};
+  return {id:a.rid, kind:a.type, el:a.attribute, style:a.unit_style, grade:(a.natural_rank||a.rank||0)%10, level:a.level||0, main:[a.pri_effect[0], a.pri_effect[1]], subs:(a.sec_effects||[]).map(x=>[x[0],x[1]]), unit:unitId||0};
 }
 // relic: main stat % (100 HP, 101 ATK, 102 DEF) and one unique effect: +pct per X of a stat (X shrinks with upgrades)
 function normRelic(r){
@@ -241,7 +241,7 @@ function histogram(values, lo, hi, step, label){
 }
 
 /* ---------- views ---------- */
-function renderAll(){ renderOverview(); fillRuneFilters(); renderRunes(true); renderMonsters(); fillOptimizer(); if(window.Bestiary) Bestiary.refreshOwned(); }
+function renderAll(){ renderOverview(); fillRuneFilters(); renderRunes(true); fillArtFilters(); renderArts(true); renderMonsters(); fillOptimizer(); if(window.Bestiary) Bestiary.refreshOwned(); }
 
 function renderOverview(){
   const R=DB.runes, R12=R.filter(r=>r.level>=12);
@@ -328,6 +328,73 @@ function renderMonsters(){
     rows.map(({u,s,e})=>`<tr class="click" data-unit="${u.id}" tabindex="0"><td>${tinyPortrait(u)}${esc(u.name)}</td><td>${u.stars}★ ${u.level}</td>${[0,1,2,3,4,5,6,7].map(i=>`<td class="num">${fmt(s[i])}${i>=4&&i!==7?"%":i===7?"%":""}</td>`).join("")}<td>${completedSets(u.runes).map(x=>`<span class="setchip">${esc(setName(x))}</span>`).join(" ")||"–"}</td><td class="num eff ${effClass(e)}">${u.runes.length?pct(e):"–"}</td></tr>`).join("")
     || `<tr><td colspan="12" class="empty">No monsters match these filters.</td></tr>`}</tbody>`;
 }
+
+/* ---------- artifacts tab ---------- */
+const ARCH_N={1:"Attack",2:"Defense",3:"HP",4:"Support"};
+// small archetype glyphs: sword, shield, heart, plus
+const ARCH_ICON={1:'<path d="M17.5 3.5h3v3l-9 9-3-3zM6 14l4 4-1.5 1.5L7 18l-2.5 2.5-1-1L6 17l-1.5-1.5z"/>',2:'<path d="M12 2.5l8 3v6c0 5-3.5 8.6-8 10-4.5-1.4-8-5-8-10v-6z"/>',
+  3:'<path d="M12 20.5l-1.3-1.2C5.9 15 3 12.3 3 8.9 3 6.2 5.1 4 7.8 4c1.6 0 3.1.7 4.2 1.9C13.1 4.7 14.6 4 16.2 4 18.9 4 21 6.2 21 8.9c0 3.4-2.9 6.1-7.7 10.4z"/>',4:'<path d="M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z"/>'};
+const artKindKey = a => a.kind===1 ? "e"+a.el : "a"+a.style;
+function artKindHtml(a){
+  if(a.kind===1){ const n=ELEM[a.el]||"Any element"; return `<span class="akind" title="Element artifact · ${esc(n)}">${EL_FILE[a.el]?`<img src="images/elements/${EL_FILE[a.el]}.png" alt="" width="20" height="20">`:""}<span>${esc(n)}</span></span>`; }
+  const n=ARCH_N[a.style]||"Any archetype"; return `<span class="akind" title="Archetype artifact · ${esc(n)}"><svg class="aarch s${a.style}" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">${ARCH_ICON[a.style]||""}</svg><span>${esc(n)}</span></span>`;
+}
+const GRADE_N={1:"Normal",2:"Magic",3:"Rare",4:"Hero",5:"Legend"};
+const artGradeHtml = a => a.grade ? `<span class="agrade g${a.grade}">${GRADE_N[a.grade]||"?"}</span>` : `<span class="note" title="Load your JSON again to see the grade">?</span>`;
+const artEffMax = a => artEff(a) + Math.max(Math.ceil((12-(a.level||0))/3),0)*12.5;
+let artShown=100, artSort={key:null, dir:0};
+// sort chips: efficiency, level and the effects people sort by most; any other effect via "Has effect" + the Effect chip
+const ART_SORT=[["eff","Eff."],["effMax","Max"],["lvl","Level"],[400,"S1 CD"],[401,"S2 CD"],[402,"S3 CD"],[403,"S4 CD"],[410,"S3/S4 CD"],[411,"First atk CD"],[224,"1-target CD"],[222,"CD HP high"],[223,"CD HP low"],[218,"Add HP"],[219,"Add ATK"],[220,"Add DEF"],[221,"Add SPD"],[215,"Life Drain"],[214,"CD received"]];
+const artEffVal = (a,t) => { let v=null; for(const [x,y] of a.subs) if(x===t) v=(v||0)+y; return v; };
+function artSortVal(a,k){ if(k==="eff") return artEff(a); if(k==="effMax") return artEffMax(a); if(k==="lvl") return a.level||0; if(k==="sel"){ const t=+document.getElementById("aEff").value; return t?artEffVal(a,t):null; } return artEffVal(a,k); }
+function fillArtFilters(){
+  const A=DB.arts||[], keys=[...new Set(A.map(artKindKey))];
+  const order=k=>(k[0]==="e"?0:10)+(+k.slice(1)||9);
+  keys.sort((x,y)=>order(x)-order(y));
+  const lab=k=>k[0]==="e"?(ELEM[+k.slice(1)]||"Any element"):(ARCH_N[+k.slice(1)]||"Any archetype");
+  document.getElementById("aKind").innerHTML = `<div class="mselact"><span class="note">none ticked = all</span><button type="button" class="chip" data-all="1">Clear</button></div>`+keys.map(k=>`<label class="check"><input type="checkbox" value="${k}"> ${esc(lab(k))}</label>`).join("");
+  const effs=[...new Set(A.flatMap(a=>a.subs.map(x=>x[0])))].sort((x,y)=>x-y);
+  document.getElementById("aEff").innerHTML = `<option value="">any</option>`+effs.map(t=>`<option value="${t}">${esc((ART_EFF[t]||"Effect "+t).replace(" +{}%","").replace(" −{}%","").replace(" {}%",""))}</option>`).join("");
+  updKindSum();
+}
+const selKinds = () => { const v=[...document.querySelectorAll("#aKind input:checked")].map(i=>i.value); return v.length?new Set(v):null; };
+function updKindSum(){ const v=[...document.querySelectorAll("#aKind input:checked")].map(i=>i.parentNode.textContent.trim()); document.getElementById("aKindSum").textContent = !v.length?"All":v.length<=2?v.join(" + "):v.length+" picked"; }
+function renderArts(reset){
+  if(reset) artShown=100;
+  const g=id=>document.getElementById(id).value, A=DB.arts||[];
+  const ty=g("aType"), ks=selKinds(), mn=g("aMain"), gr=g("aGrade"), lo=g("aLoc"), ef=+g("aEff")||0, me=+g("aMin")||0;
+  let L=A.filter(a=>(!ty||a.kind==ty)&&(!ks||ks.has(artKindKey(a)))&&(!mn||a.main[0]==mn)&&(!gr||a.grade==gr)&&(!lo||(lo==="inv"?!a.unit:!!a.unit))&&(!ef||a.subs.some(x=>x[0]===ef))&&artEff(a)>=me);
+  L.sort((a,b)=>artEff(b)-artEff(a));
+  if(artSort.key&&artSort.dir){ const val=new Map(L.map(a=>[a,artSortVal(a,artSort.key)])), dir=artSort.dir;
+    L.sort((a,b)=>{ const x=val.get(a), y=val.get(b); if(x==null||y==null) return (x==null)-(y==null); return dir*(x-y); }); }
+  renderArtSort();
+  const stale=A.some(a=>!a.grade&&a.level===undefined);
+  document.getElementById("artCount").textContent = !A.length ? (DB.demo?"Load your JSON to see your artifacts":"No artifacts in this data") : L.length+" artifacts"+(stale?" · load your JSON again to see grade and level":"");
+  const hl=artSort.key&&!isNaN(+artSort.key)?+artSort.key:(artSort.key==="sel"?ef:0);
+  const rows=L.slice(0,artShown).map(a=>{ const m=ART_MAIN[a.main[0]]||["?"], u=a.unit&&unitById.get(a.unit);
+    return `<tr><td>${artKindHtml(a)}</td><td>${artGradeHtml(a)}</td><td class="num">${a.level===undefined?"?":"+"+a.level}</td><td>${m[0]} +${fmt(a.main[1])}</td><td><div class="subs">${a.subs.map(x=>`<span${x[0]===hl||x[0]===ef?' class="hl"':""}>${esc(artEffTxt(x))}</span>`).join("")}</div></td><td class="num eff ${effClass(artEff(a))}">${pct(artEff(a))}</td><td class="num">${pct(artEffMax(a))}</td><td>${u?tinyPortrait(u)+esc(u.name):a.unit?"Monster":"Inventory"}</td></tr>`; }).join("");
+  document.getElementById("artTable").innerHTML = `<thead><tr><th>Type</th><th>Grade</th><th class="num">Level</th><th>Main stat</th><th>Effects</th><th class="num">Eff. %</th><th class="num">Max %</th><th>Location</th></tr></thead><tbody>${rows||`<tr><td colspan="8" class="empty">${A.length?"No artifacts match these filters.":"No artifacts yet. Load your SW Exporter JSON."}</td></tr>`}</tbody>`;
+  document.getElementById("moreArts").hidden = L.length<=artShown;
+}
+function renderArtSort(){
+  const ef=+document.getElementById("aEff").value||0;
+  const list=ART_SORT.concat(ef&&!ART_SORT.some(x=>x[0]===ef)?[["sel","Picked effect"]]:[]);
+  const chips=list.map(([k,l])=>{ const on=artSort.key===k&&artSort.dir, arrow=on?(artSort.dir<0?"▼":"▲"):"⇅";
+    return `<button type="button" class="sortchip${on?" on":""}" data-k="${k}" aria-pressed="${!!on}" title="${k==="sel"?"Sort by the effect picked under Has effect · ":""}${on?(artSort.dir<0?"Highest first · click for lowest first":"Lowest first · click to go back to efficiency order"):"Click: highest first"}">${esc(l)}<span class="arr" aria-hidden="true">${arrow}</span></button>`; }).join("");
+  document.getElementById("artSort").innerHTML=`<span class="lbl">Sort results</span><div class="sortchips">${chips}</div>`;
+}
+document.getElementById("artSort").addEventListener("click",e=>{
+  const c=e.target.closest(".sortchip"); if(!c) return;
+  const k=isNaN(+c.dataset.k)?c.dataset.k:+c.dataset.k;
+  if(artSort.key!==k) artSort={key:k, dir:-1}; else if(artSort.dir===-1) artSort.dir=1; else artSort={key:null, dir:0};
+  renderArts(true);
+});
+["aType","aMain","aGrade","aLoc","aMin"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderArts(true)));
+document.getElementById("aEff").addEventListener("input",()=>{ if(artSort.key==="sel"&&!document.getElementById("aEff").value) artSort={key:null,dir:0}; renderArts(true); });
+document.getElementById("aKind").addEventListener("change",()=>{ updKindSum(); renderArts(true); });
+document.getElementById("aKind").addEventListener("click",e=>{ if(!e.target.closest("[data-all]")) return; document.querySelectorAll("#aKind input").forEach(i=>i.checked=false); updKindSum(); renderArts(true); });
+document.addEventListener("click",e=>{ const d=document.getElementById("aKindBox"); if(d.open&&!d.contains(e.target)) d.open=false; });
+document.getElementById("moreArts").addEventListener("click",()=>{ artShown+=100; renderArts(false); });
 
 /* ---------- optimizer UI ---------- */
 const PRESETS = {
@@ -760,7 +827,7 @@ document.getElementById("resSort").addEventListener("click",e=>{
 });
 
 /* ---------- wiring ---------- */
-const TABS=["overview","runes","monsters","bestiary","optimizer"];
+const TABS=["overview","runes","artifacts","monsters","bestiary","optimizer"];
 function showTab(t){
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.tab===t)));
   document.querySelectorAll("section.view").forEach(s=>s.hidden = s.id!=="v-"+t);
