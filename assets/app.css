@@ -246,9 +246,4 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .mselact{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 4px 6px;border-bottom:1px solid var(--line);margin-bottom:4px}
 /* rune grade icon */
 .gradecell{line-height:0}
-.rgrade{display:inline-flex;--gc:#8a8a8a}
-.rgrade .rs{fill:#3b3a40}
-.rgrade .rf{fill:#8f95a3}
-.rgrade .rg{stroke:var(--gc)}
-.rgrade.g2{--gc:#3fae4f}.rgrade.g3{--gc:#2a8ff0}.rgrade.g4{--gc:#a54ee0}.rgrade.g5{--gc:#f0821e}
-.rgrade svg{filter:drop-shadow(0 0 2px var(--gc))}
+.rgrade{display:inline-block;vertical-align:middle}
