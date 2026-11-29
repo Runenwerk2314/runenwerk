@@ -238,14 +238,59 @@ function fillOptimizer(){
     el.innerHTML=opts.map(t=>`<button type="button" class="chip" aria-pressed="false" data-t="${t}">${esc(STATN[t])}</button>`).join("");
   });
   document.getElementById("oPreset").value="dmg";
-  renderUnitList();
+  closePicker();
   const first = DB.units.filter(u=>u.runes.length===6).sort((a,b)=>avgEff(b.runes)-avgEff(a.runes))[0] || DB.units[0];
   if(first) selectUnit(first.id);
 }
+/* monster picker: search cards with portrait, element and family */
+const EL_FILE = {1:"water",2:"fire",3:"wind",4:"light",5:"dark"};
+let pickList=[], pickIdx=0, famCache=null;
+function familyName(m){
+  if(!m) return "";
+  if(!famCache){ famCache=new Map(); for(const x of MONSTERS.values()) if(x.awaken===0) famCache.set(x.family+":"+x.element, x.name); }
+  return famCache.get(m.family+":"+m.element) || "";
+}
+function unitPortrait(u, cls){
+  const m=MONSTERS.get(u.master);
+  const img = m && m.image ? imgTag("monsters", m.image, "", "") : `<span class="mph">${esc((u.name||"?")[0])}</span>`;
+  const el = EL_FILE[u.el] ? `<img class="melem" src="images/elements/${EL_FILE[u.el]}.png" alt="${esc(ELEM[u.el]||"")}" title="${esc(ELEM[u.el]||"")}" onerror="this.remove()">` : "";
+  return `<span class="mpic ${cls||""} elb${u.el}">${img}${el}</span>`;
+}
 function renderUnitList(){
-  const q=document.getElementById("oSearch").value.trim().toLowerCase();
-  const L=DB.units.filter(u=>!q||u.name.toLowerCase().includes(q)).sort((a,b)=>(b.stars-a.stars)||a.name.localeCompare(b.name));
-  document.getElementById("oUnit").innerHTML = L.map(u=>`<option value="${u.id}" ${selUnit&&selUnit.id===u.id?"selected":""}>${esc(u.name)} · ${u.stars}★ ${u.level}${u.runes.length?"":" · no runes"}</option>`).join("");
+  const box=document.getElementById("oResults"), input=document.getElementById("oSearch");
+  if(!DB){ box.hidden=true; return; }
+  const q=input.value.trim().toLowerCase(), awak=document.getElementById("oAwak").checked;
+  pickList = DB.units.filter(u=>{
+    const m=MONSTERS.get(u.master);
+    if(awak && m && m.awaken<1) return false;
+    if(!q) return true;
+    return u.name.toLowerCase().includes(q) || familyName(m).toLowerCase().includes(q) || (ELEM[u.el]||"").toLowerCase()===q;
+  }).sort((a,b)=>{
+    if(q){ const pa=a.name.toLowerCase().startsWith(q)?0:1, pb=b.name.toLowerCase().startsWith(q)?0:1; if(pa!==pb) return pa-pb; }
+    return (b.runes.length>0)-(a.runes.length>0) || (b.stars-a.stars) || a.name.localeCompare(b.name);
+  });
+  pickIdx=Math.min(pickIdx, Math.max(0,pickList.length-1));
+  const LIMIT=24, shown=pickList.slice(0,LIMIT);
+  box.innerHTML = shown.map((u,i)=>{ const m=MONSTERS.get(u.master), fam=familyName(m);
+    return `<button type="button" class="mcard${i===pickIdx?" active":""}${selUnit&&selUnit.id===u.id?" current":""}" role="option" id="opt_${u.id}" aria-selected="${i===pickIdx}" data-unit="${u.id}" tabindex="-1">
+      ${unitPortrait(u)}
+      <span class="mtxt"><span class="mname">${esc(u.name)}</span><span class="mfam">${esc(fam && fam!==u.name ? fam : (ELEM[u.el]||""))}</span>
+      <span class="mmeta">${u.stars}★ · Lv ${u.level}${u.runes.length?` · ${u.runes.length}/6 runes`:" · no runes"}</span></span>
+      <kbd aria-hidden="true">↵</kbd></button>`; }).join("")
+    + (pickList.length>LIMIT ? `<p class="note mmore">${pickList.length-LIMIT} more · keep typing to narrow it down</p>` : "")
+    + (!pickList.length ? `<p class="note mmore">No monster in your box matches “${esc(input.value.trim())}”.</p>` : "");
+  input.setAttribute("aria-activedescendant", shown[pickIdx] ? "opt_"+shown[pickIdx].id : "");
+}
+function openPicker(){ const box=document.getElementById("oResults"); renderUnitList(); box.hidden=false; document.getElementById("oSearch").setAttribute("aria-expanded","true"); }
+function closePicker(){ document.getElementById("oResults").hidden=true; document.getElementById("oSearch").setAttribute("aria-expanded","false"); }
+function pickUnit(id){ const input=document.getElementById("oSearch"); input.value=""; pickIdx=0; closePicker(); selectUnit(id); }
+function movePick(d){
+  if(!pickList.length) return;
+  const cols=Math.max(1, Math.round(document.getElementById("oResults").clientWidth / 260));
+  const step = d==="down"?cols : d==="up"?-cols : d==="right"?1 : -1;
+  pickIdx=Math.max(0, Math.min(Math.min(pickList.length,24)-1, pickIdx+step));
+  renderUnitList();
+  const el=document.querySelector("#oResults .mcard.active"); if(el) el.scrollIntoView({block:"nearest"});
 }
 function statCells(v, ref){
   return VL.map((l,i)=>{ const d=ref?v[i]-ref[i]:0, ds=ref&&Math.round(d)!==0?`<span class="${d>0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:"";
@@ -253,9 +298,10 @@ function statCells(v, ref){
 }
 function towersVal(){ const o={}; for(const k of ["hp","atk","def","spd","cd"]) o[k]=+document.getElementById("t_"+k).value||0; return o; }
 function selectUnit(id){
-  selUnit=unitById.get(+id); if(!selUnit) return; renderUnitList();
+  selUnit=unitById.get(+id); if(!selUnit) return;
   const u=selUnit, s=statsOf(u,u.runes,towersVal());
-  document.getElementById("curBuild").innerHTML = `<div class="buildhead"><span class="el el${u.el}"></span><strong style="font:700 20px var(--f-display)">${esc(u.name)}</strong><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><div class="statline">${statCells(s)}</div>`;
+  document.getElementById("curBuild").innerHTML = `<div class="buildhead">${unitPortrait(u,"big")}<div class="bhtxt"><strong style="font:700 22px var(--f-display)">${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><button type="button" class="btn" id="oChange">Change monster</button></div><div class="statline">${statCells(s)}</div>`;
+  document.getElementById("oChange").onclick=()=>{ const i=document.getElementById("oSearch"); i.focus(); openPicker(); document.getElementById("mPick").scrollIntoView({block:"nearest"}); };
   document.getElementById("results").innerHTML = "";
 }
 function readOptions(){
@@ -351,12 +397,26 @@ document.getElementById("forgetBtn").addEventListener("click",()=>{ try{localSto
 ["fSet","fSlot","fMain","fLoc","fSub","fMin","fSort"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderRunes(true)));
 document.getElementById("moreRunes").addEventListener("click",()=>{ runeShown+=100; renderRunes(false); });
 ["mSearch","mStars","mRuned"].forEach(id=>document.getElementById(id).addEventListener("input",renderMonsters));
-const openUnit=id=>{ showTab("optimizer"); document.getElementById("oSearch").value=""; selectUnit(id); };
+const openUnit=id=>{ showTab("optimizer"); document.getElementById("oSearch").value=""; closePicker(); selectUnit(id); };
 const openDetail=id=>showMonster(+id);
 document.getElementById("monTable").addEventListener("click",e=>{ const tr=e.target.closest("tr[data-unit]"); if(tr) openDetail(tr.dataset.unit); });
 document.getElementById("monTable").addEventListener("keydown",e=>{ const tr=e.target.closest("tr[data-unit]"); if(tr&&e.key==="Enter") openDetail(tr.dataset.unit); });
-document.getElementById("oSearch").addEventListener("input",renderUnitList);
-document.getElementById("oUnit").addEventListener("change",e=>selectUnit(e.target.value));
+{
+  const input=document.getElementById("oSearch"), box=document.getElementById("oResults");
+  input.addEventListener("input",()=>{ pickIdx=0; openPicker(); });
+  input.addEventListener("focus",openPicker);
+  input.addEventListener("keydown",e=>{
+    const k={ArrowDown:"down",ArrowUp:"up"}[e.key] || (box.clientWidth>=520 && input.selectionStart===input.value.length ? {ArrowRight:"right",ArrowLeft:"left"}[e.key] : null);
+    if(k){ e.preventDefault(); if(box.hidden) openPicker(); else movePick(k); }
+    else if(e.key==="Enter"){ e.preventDefault(); const u=pickList[pickIdx]; if(u && !box.hidden) pickUnit(u.id); }
+    else if(e.key==="Escape"){ if(!box.hidden){ e.preventDefault(); closePicker(); } }
+  });
+  box.addEventListener("mousedown",e=>e.preventDefault()); // keep focus in the search box
+  box.addEventListener("click",e=>{ const c=e.target.closest(".mcard"); if(c) pickUnit(c.dataset.unit); });
+  document.getElementById("oAwak").addEventListener("change",()=>{ pickIdx=0; openPicker(); });
+  document.addEventListener("pointerdown",e=>{ if(!e.target.closest("#mPick")) closePicker(); });
+  input.addEventListener("blur",()=>setTimeout(()=>{ if(!document.getElementById("mPick").contains(document.activeElement)) closePicker(); },150));
+}
 document.getElementById("oPreset").addEventListener("change",e=>{ const p=PRESETS[e.target.value]; if(p) for(const k of [...VK,"eff"]) document.getElementById("w_"+k).value=p[k]; });
 document.getElementById("oWeights").addEventListener("input",()=>{ document.getElementById("oPreset").value="custom"; });
 document.getElementById("oTowers").addEventListener("input",()=>selUnit&&selectUnit(selUnit.id));
@@ -433,7 +493,7 @@ async function loadGameData(){
   try{ NAMES = await get("data/names-fallback.json"); }catch(e){ NAMES = {}; }
   try{
     const [mons, skills] = await Promise.all([get("data/monsters.json"), get("data/skills.json")]);
-    MONSTERS = new Map(mons.map(m=>[m.id,m]));
+    MONSTERS = new Map(mons.map(m=>[m.id,m])); famCache=null;
     SKILLS_BY_C2U = new Map(skills.map(s=>[s.com2usId,s])); SKILLS_BY_ID = new Map(skills.map(s=>[s.id,s]));
     try{ META = await get("data/meta.json"); }catch(e){}
     try{ EFFECTS = await get("data/effects.json"); }catch(e){ EFFECTS = []; }

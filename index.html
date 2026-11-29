@@ -91,13 +91,18 @@
   <!-- OPTIMIZER -->
   <section class="view" id="v-optimizer" hidden>
     <div><h2>Rune Optimizer</h2><p class="lede">Finds the best 6 runes for a monster based on your sets, minimum stats and weights. The search runs in the background and checks every useful combination of the top candidates per slot.</p></div>
+    <div class="panel mpick" id="mPick">
+      <div class="mpbar">
+        <div class="msearch">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="oSearch" type="search" autocomplete="off" placeholder="Search your monsters by name, family or element" role="combobox" aria-expanded="false" aria-controls="oResults" aria-autocomplete="list" aria-label="Search monster">
+        </div>
+        <label class="toggle"><input type="checkbox" id="oAwak" role="switch"><span class="track" aria-hidden="true"></span>Only awakened</label>
+      </div>
+      <div class="mcards" id="oResults" role="listbox" aria-label="Monsters" hidden></div>
+    </div>
     <div class="opt">
       <form class="panel optform" id="optForm">
-        <fieldset>
-          <legend>Monster</legend>
-          <input id="oSearch" type="search" placeholder="Search monster" aria-label="Search monster">
-          <select id="oUnit" size="6" aria-label="Monster"></select>
-        </fieldset>
         <fieldset>
           <legend>Sets</legend>
           <div class="slotrow"><span class="lbl">Set A</span><select id="oSet1"></select></div>
