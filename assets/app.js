@@ -226,7 +226,7 @@ const PRESETS = {
   support:{hp:1,atk:0,def:0.8,spd:2,cr:0,cd:0,res:1,acc:0.8,eff:0},
   eff:{hp:0,atk:0,def:0,spd:0,cr:0,cd:0,res:0,acc:0,eff:1},
 };
-let selUnit=null, worker=null;
+let selUnit=null;
 function fillOptimizer(){
   const mk=(id,prefix,keys,attrs)=>document.getElementById(id).innerHTML = keys.map((k,i)=>`<div class="field"><label for="${prefix}${k}">${attrs.labels[i]}</label><input id="${prefix}${k}" type="number" step="${attrs.step}" min="0" value="${attrs.val(k)}"></div>`).join("");
   document.getElementById("oMins").innerHTML = VK.map((k,i)=>`<div class="field mmfield"><label for="min_${k}">${VL[i]}</label><div class="mmrow"><input id="min_${k}" type="number" step="1" min="0" placeholder="min" aria-label="${VL[i]} minimum"><span aria-hidden="true">–</span><input id="max_${k}" type="number" step="1" min="0" placeholder="max" aria-label="${VL[i]} maximum"></div></div>`).join("");
@@ -370,7 +370,7 @@ function readOptions(){
   const mains={}; document.querySelectorAll(".chips[data-slot]").forEach(el=>{ const on=[...el.querySelectorAll('[aria-pressed="true"]')].map(b=>+b.dataset.t); if(on.length) mains[el.dataset.slot]=on; });
   return { sets, noBroken:document.getElementById("oNoBroken").checked, mains,
     mins:VK.map(k=>num("min_"+k)), maxs:VK.map(k=>num("max_"+k)), weights:VK.map(k=>+document.getElementById("w_"+k).value||0), wEff:+document.getElementById("w_eff").value||0,
-    others:document.getElementById("oOthers").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, towers:towersVal(), goal:document.getElementById("oGoal").value };
+    others:document.getElementById("oOthers").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, dominated:document.getElementById("oDominated").checked, sim15:document.getElementById("oSim15").checked, topK:+document.getElementById("oTop").value, towers:towersVal(), goal:document.getElementById("oGoal").value };
 }
 
 
@@ -394,39 +394,77 @@ function runOptimizer(ev){
   const pool=DB.runes.filter(r=>(o.others||!r.unit||r.unit===u.id)&&(!o.only12||r.level>=12)&&(!restrictToSets||needSets.has(r.set)||r.set===INTANGIBLE)&&(!o.mains[r.slot]||o.mains[r.slot].includes(r.main[0])));
   const minIdx=o.mins.map((m,i)=>m!==null?i:-1).filter(i=>i>=0);
   const maxIdx=o.maxs.map((m,i)=>m!==null?i:-1).filter(i=>i>=0);
+  // stats that matter for this search: weighted (or used by the goal) or limited by min/max
+  const rel=VK.map((_,k)=>o.weights[k]>0||o.mins[k]!==null||o.maxs[k]!==null);
+  let total=1, before=1;
   const cands=[1,2,3,4,5,6].map(slot=>{
-    const L=pool.filter(r=>r.slot===slot).map(r=>({r, v:Array.from(runeVec(r,u.base))}));
+    let L=pool.filter(r=>r.slot===slot).map(r=>{ const v=Array.from(runeVec(r,u.base));
+      if(o.sim15 && r.level<15 && MAINMAX[r.main[0]]){ const mm=MAINMAX[r.main[0]][Math.max(0,Math.min(5,r.stars-1))]; const dv=Array.from(runeVec({...r,main:[r.main[0],mm],innate:null,subs:[]},u.base)), cv=Array.from(runeVec({...r,innate:null,subs:[]},u.base)); for(let k=0;k<8;k++) v[k]+=Math.max(0,dv[k]-cv[k]); }
+      return {r, v}; });
+    before*=Math.max(1,L.length);
+    // a rune is dominated when another rune of the same set in this slot is at least as good in every stat that matters
+    // (lower for stats with a max) and in efficiency when it is weighted. It can never be part of a better build.
+    if(o.dominated){
+      const better=(b,a)=>{ let strict=false; for(let k=0;k<8;k++){ if(!rel[k]) continue; const up=o.maxs[k]!==null&&o.weights[k]===0&&o.mins[k]===null?-1:1;
+          if(o.maxs[k]!==null && (o.weights[k]>0||o.mins[k]!==null)){ if(b.v[k]!==a.v[k]) return false; continue; }
+          const x=(b.v[k]-a.v[k])*up; if(x<-1e-9) return false; if(x>1e-9) strict=true; }
+        if(o.wEff>0){ if(b.r.eff<a.r.eff-1e-9) return false; if(b.r.eff>a.r.eff+1e-9) strict=true; }
+        return strict || b.r.id<a.r.id; };
+      L=L.filter(a=>!L.some(b=>b!==a && b.r.set===a.r.set && better(b,a)));
+    }
     const sc=c=>{ let s=0; for(let k=0;k<8;k++) s+=o.weights[k]*c.v[k]/norm[k]; return s + o.wEff*c.r.eff/100; };
-    const keep=new Map();
-    const take=(arr,n)=>arr.slice(0,n).forEach(c=>keep.set(c.r.id,c));
-    take([...L].sort((a,b)=>sc(b)-sc(a)), o.depth);
-    for(const k of minIdx) take([...L].sort((a,b)=>b.v[k]-a.v[k]), Math.ceil(o.depth/2));
-    for(const k of maxIdx) take([...L].sort((a,b)=>a.v[k]-b.v[k]||sc(b)-sc(a)), Math.ceil(o.depth/2));
-    for(const s of needSets) take([...L].filter(c=>c.r.set===s).sort((a,b)=>sc(b)-sc(a)), Math.ceil(o.depth/2));
-    return [...keep.values()].map(c=>({i:c.r.id, set:c.r.set, v:c.v, eff:c.r.eff}));
+    let out=L;
+    if(o.depth>0 && L.length>o.depth){
+      const keep=new Map();
+      const take=(arr,n)=>arr.slice(0,n).forEach(c=>keep.set(c.r.id,c));
+      take([...L].sort((a,b)=>sc(b)-sc(a)), o.depth);
+      for(const k of minIdx) take([...L].sort((a,b)=>b.v[k]-a.v[k]), Math.ceil(o.depth/2));
+      for(const k of maxIdx) take([...L].sort((a,b)=>a.v[k]-b.v[k]||sc(b)-sc(a)), Math.ceil(o.depth/2));
+      for(const s of needSets) take([...L].filter(c=>c.r.set===s).sort((a,b)=>sc(b)-sc(a)), Math.ceil(o.depth/2));
+      out=[...keep.values()];
+    }
+    total*=Math.max(1,out.length);
+    return out.map(c=>({i:c.r.id, set:c.r.set, v:c.v, eff:c.r.eff}));
   });
   const setBonus={}, setNeed={};
   for(const [k,v] of Object.entries(SETS)){ if(v[1]>0){ setNeed[k]=v[1]; setBonus[k]=Array.from(setBonusVec(+k,u.base)); } }
-  if(worker) worker.terminate();
-  worker=new Worker("assets/optimizer.worker.js?v=dev");
+  stopWorkers();
+  const W=Math.max(1,Math.min(8,navigator.hardwareConcurrency||4));
   const status=document.getElementById("oStatus"), prog=document.getElementById("oProg");
   document.getElementById("oRun").disabled=true; document.getElementById("oStop").disabled=false;
   const t0=performance.now(); prog.style.width="0";
-  status.textContent=`Searching · ${cands.map(c=>c.length).join(" / ")} candidates per slot`;
-  worker.onmessage=(m)=>{
-    const d=m.data;
-    if(d.type==="progress"){ prog.style.width=(d.p*100)+"%"; status.textContent=`Searching · ${fmt(d.visited)} builds checked`; }
-    else if(d.type==="tick"){ status.textContent=`Searching · ${fmt(d.visited)} builds checked`; }
-    else if(d.type==="done"){
-      prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
-      const secs=((performance.now()-t0)/1000).toFixed(1);
-      status.textContent = d.top.length ? `${d.top.length} builds found · ${fmt(d.visited)} fully checked · ${secs}s` : (d.empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-      lastTop=d.top; lastGoal=o.goal; renderResults(d.top); worker.terminate(); worker=null;
-    }
-  };
-  worker.postMessage({base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, maxs:o.maxs, w:o.weights, norm, wEff:o.wEff, topK:20, INT:INTANGIBLE,
-    goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null});
+  const combo=`${bigNum(total)} combinations`, simNote=o.sim15?" · +15 simulated":"";
+  document.getElementById("oCombos").textContent = `${combo} · ${cands.map(c=>c.length).join(" / ")} runes per slot${o.dominated&&before>total?` (${bigNum(before)} before removing dominated runes)`:""}`;
+  status.textContent=`Searching with ${W} threads …`;
+  const visited=new Array(W).fill(0), progress=new Array(W).fill(0), p1=[], results=[]; let p1n=0, doneN=0, proven=true, empty=false;
+  const upd=()=>{ const v=visited.reduce((a,b)=>a+b,0); prog.style.width=(progress.reduce((a,b)=>a+b,0)/W*100)+"%"; status.textContent=`Searching with ${W} threads · ${fmt(v)} builds checked`; };
+  const topK=o.topK, gv=o.goal;
+  const keyOf=b=>b.ids.slice().sort((x,y)=>x-y).join(",");
+  const merge=lists=>{ const m=new Map(); for(const l of lists) for(const b of l){ const k=keyOf(b); if(!m.has(k)||m.get(k).sc<b.sc) m.set(k,b); } return [...m.values()].sort((a,b)=>b.sc-a.sc).slice(0,topK); };
+  for(let i=0;i<W;i++){
+    const wk=new Worker("assets/optimizer.worker.js?v=dev"); workers.push(wk);
+    wk.onmessage=(m)=>{ const d=m.data;
+      if(d.type==="floor"){ for(const x of workers) if(x!==wk) x.postMessage({type:"floor", v:d.v}); }
+      else if(d.type==="progress"){ progress[i]=d.p; visited[i]=d.visited; upd(); }
+      else if(d.type==="tick"){ visited[i]=d.visited; upd(); }
+      else if(d.type==="p1done"){ visited[i]=d.visited; p1.push(d.top); if(++p1n===W){ const mg=merge(p1); const fl=mg.length>=topK?mg[topK-1].sc:-Infinity; for(const x of workers) x.postMessage({type:"phase2", floor:fl}); } }
+      else if(d.type==="done"){ visited[i]=d.visited; results.push(d.top); proven=proven&&d.proven; empty=empty||d.empty; if(++doneN===W) finish(); }
+    };
+  }
+  function finish(){
+    const top=merge(results), v=visited.reduce((a,b)=>a+b,0);
+    prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
+    const secs=((performance.now()-t0)/1000).toFixed(1);
+    status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${proven?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(v)} checked in full, the rest ruled out by math)${simNote}` : (empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
+    lastTop=top; lastGoal=gv; renderResults(top); stopWorkers();
+  }
+  const msg={base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, maxs:o.maxs, w:o.weights, norm, wEff:o.wEff, topK, INT:INTANGIBLE,
+    goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null, parts:W, timeLimit:o.depth===0?60000:25000};
+  workers.forEach((wk,i)=>wk.postMessage({...msg, part:i}));
 }
+let workers=[];
+function stopWorkers(){ for(const x of workers) x.terminate(); workers=[]; }
+function bigNum(x){ if(x<1e4) return fmt(x); const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1e3,"thousand"]]; for(const [d,n] of u) if(x>=d) return (x/d).toFixed(x/d<10?1:0)+" "+n; return fmt(x); }
 let lastTop=null, lastGoal="lin";
 function renderResults(top){
   const u=selUnit, cur=statsOf(u,u.runes,towersVal());
@@ -498,7 +536,7 @@ document.getElementById("oWeights").addEventListener("input",()=>{ document.getE
 document.getElementById("oTowers").addEventListener("input",()=>selUnit&&selectUnit(selUnit.id));
 document.getElementById("optForm").addEventListener("click",e=>{ const b=e.target.closest(".chip"); if(b) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed")!=="true")); });
 document.getElementById("optForm").addEventListener("submit",runOptimizer);
-document.getElementById("oStop").addEventListener("click",()=>{ if(worker){worker.terminate(); worker=null;} document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true; document.getElementById("oStatus").textContent="Cancelled."; });
+document.getElementById("oStop").addEventListener("click",()=>{ stopWorkers(); document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true; document.getElementById("oStatus").textContent="Cancelled."; });
 
 /* ---------- monster detail ---------- */
 const AREA_EN = {General:"in all content", Dungeon:"in dungeons", Arena:"in Arena", Guild:"in guild content", Element:"for element"};
