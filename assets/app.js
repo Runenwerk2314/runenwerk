@@ -335,14 +335,15 @@ function metricsOf(v, g){
   return {ehp, ehpb, dmg: g.fixed?m:m*(1+g.su+v[5]/100), avg: g.fixed?m:m*(1+g.su+cr*v[5]/100)};
 }
 let curSkills=[];
-const selSkill=()=>curSkills[+document.getElementById("oSkill").value]||null;
+const selSkill=()=>{ const v=document.getElementById("oSkill").value; return v===""?null:curSkills[+v]||null; };
 function metricLine(v, ref){
   const g=selSkill(), a=metricsOf(v,g), b=ref?metricsOf(ref,g):null;
   const cell=(label,key,title)=>{ const x=a[key]; if(x==null) return `<div class="stat metric"><b>${label}</b>–</div>`;
     const d=b&&b[key]!=null?x-b[key]:0, ds=b&&Math.round(d)!==0?`<span class="${d>0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:"";
     return `<div class="stat metric" title="${esc(title)}"><b>${label}</b>${fmt(x)}${ds}</div>`; };
   const sn=g?`S${g.sk.slot}`:"";
-  return `<div class="statline metrics">${cell("DMG "+sn,"dmg",g?`${g.sk.name}: damage on a crit hit, before enemy DEF${g.partial?" (part based on target HP not counted)":""}`:"")}${cell("Avg DMG "+sn,"avg",g?`${g.sk.name}: average damage with your CRI Rate (max 100%), before enemy DEF`:"")}${cell("E.HP","ehp","Effective HP: HP × (1142 + 3.572 × DEF) / 1000")}${cell("E.HP DEF break","ehpb","Effective HP while you have Defense Break (−70% DEF)")}</div>`;
+  const dmgCells = g ? `${cell("DMG "+sn,"dmg",g?`${g.sk.name}: damage on a crit hit, before enemy DEF${g.partial?" (part based on target HP not counted)":""}`:"")}${cell("Avg DMG "+sn,"avg",g?`${g.sk.name}: average damage with your CRI Rate (max 100%), before enemy DEF`:"")}` : "";
+  return `<div class="statline metrics">${dmgCells}${cell("E.HP","ehp","Effective HP: HP × (1142 + 3.572 × DEF) / 1000")}${cell("E.HP DEF break","ehpb","Effective HP while you have Defense Break (−70% DEF)")}</div>`;
 }
 function towersVal(){ const o={}; for(const k of ["hp","atk","def","spd","cd"]) o[k]=+document.getElementById("t_"+k).value||0; return o; }
 function selectUnit(id){
@@ -351,8 +352,7 @@ function selectUnit(id){
   const u=selUnit, s=statsOf(u,u.runes,towersVal());
   if(changed){
     curSkills=dmgSkills(u);
-    let best=0, bv=-1; curSkills.forEach((g,i)=>{ const x=metricsOf(s,g).dmg; if(x>bv){bv=x;best=i;} });
-    document.getElementById("oSkill").innerHTML = curSkills.length ? curSkills.map((g,i)=>`<option value="${i}" ${i===best?"selected":""}>S${g.sk.slot} · ${esc(g.sk.name)}${g.hits>1?` (${g.hits} hits)`:""}</option>`).join("") : `<option value="">No damage formula for this monster</option>`;
+    document.getElementById("oSkill").innerHTML = curSkills.length ? `<option value="">– none –</option>`+curSkills.map((g,i)=>`<option value="${i}">S${g.sk.slot} · ${esc(g.sk.name)}${g.hits>1?` (${g.hits} hits)`:""}</option>`).join("") : `<option value="">No damage formula for this monster</option>`;
     lastTop=null;
   }
   document.getElementById("curBuild").innerHTML = `<div class="buildhead">${unitPortrait(u,"big")}<div class="bhtxt"><strong style="font:700 22px var(--f-display)">${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><button type="button" class="btn" id="oChange">Change monster</button></div><div class="statline">${statCells(s)}</div>${metricLine(s)}`;
@@ -376,7 +376,7 @@ function runOptimizer(ev){
   const norm=[u.base.hp*0.08, u.base.atk*0.08, u.base.def*0.08, 6, 6, 7, 8, 8];
   const g=selSkill();
   if(o.goal!=="lin"){
-    if((o.goal==="dmg"||o.goal==="avg") && !g){ document.getElementById("oStatus").textContent="This monster has no skill with a damage formula. Pick another goal."; return; }
+    if((o.goal==="dmg"||o.goal==="avg") && !g){ document.getElementById("oStatus").textContent=curSkills.length?"Pick a damage skill first (under Goal).":"This monster has no skill with a damage formula. Pick another goal."; return; }
     // candidate pools: rank runes by how much one max roll of each stat raises the goal at the current build
     const v0=statsOf(u,u.runes,o.towers); v0[4]=Math.min(v0[4],80);
     const f=v=>{ const m=metricsOf(v,g); return o.goal==="dmg"?m.dmg:o.goal==="avg"?m.avg:o.goal==="ehp"?m.ehp:m.ehpb; };
