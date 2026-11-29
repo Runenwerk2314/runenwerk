@@ -1,44 +1,44 @@
 # Runenwerk
 
-Kostenloser Rune-Optimizer für **Summoners War: Sky Arena**. Lade die JSON-Datei aus dem [SW Exporter](https://github.com/Xzandro/sw-exporter) und Runenwerk zeigt dir:
+Free rune optimizer for **Summoners War: Sky Arena**. Load the JSON file from the [SW Exporter](https://github.com/Xzandro/sw-exporter) and Runenwerk shows you:
 
-- **Übersicht**: Effizienz-Verteilung, Sets, Speed-Substats, beste Runen
-- **Runen**: alle Runen mit Effizienz und Max-Effizienz, filterbar
-- **Monster**: Endwerte mit Runen; ein Klick zeigt Bild, Leader Skill und Skills (inkl. deiner Skill-Stufen)
-- **Bestiary**: alle Monster durchsuchen, nach Element, Sternen, Typ, Erweckung, Quelle, Besitz, Buffs/Debuffs, Skill-Eigenschaften und Leader Skill filtern
-- **Optimizer**: beste 6 Runen je Monster nach Sets, Hauptwerten, Mindestwerten und Gewichtung
+- **Overview**: efficiency distribution, sets, speed substats, best runes
+- **Runes**: every rune with efficiency and max efficiency, filterable
+- **Monsters**: final stats with runes; a click shows portrait, leader skill and skills (including your skill levels)
+- **Bestiary**: search every monster and filter by element, stars, type, awakening, source, owned/missing, buffs/debuffs, skill properties and leader skill
+- **Optimizer**: the best 6 runes per monster based on sets, main stats, minimum stats and weights
 
-Die Datei wird **nur im Browser** gelesen und nirgendwohin hochgeladen. Login-Token, Session-Keys, Gerätedaten, Freundes- und Gildenlisten werden beim Einlesen verworfen.
+The file is read **only in your browser** and never uploaded. Login tokens, session keys, device data, friend and guild lists are discarded on import.
 
-## Aufbau
+## Layout
 
-| Pfad | Inhalt |
+| Path | Contents |
 |---|---|
-| `index.html`, `assets/` | die Seite (reines HTML/CSS/JS, kein Build nötig) |
-| `assets/optimizer.worker.js` | Optimizer (Branch-and-Bound im Web Worker) |
-| `assets/bestiary.js` | Bestiary-Reiter (Suche und Filter) |
-| `data/monsters.json`, `data/skills.json`, `data/effects.json`, `data/meta.json` | Monster-, Skill- und Effekt-Daten von SWARFARM |
-| `data/names-fallback.json` | Monsternamen als Rückfall, falls die SWARFARM-Daten fehlen |
-| `images/monsters/`, `images/skills/`, `images/buffs/` | Icons aus dem SWARFARM-Projekt |
-| `scripts/sync-swarfarm.mjs` | holt Daten und fehlende Icons von SWARFARM |
-| `.github/workflows/sync-swarfarm.yml` | führt den Abgleich jeden Montag aus (oder per Hand unter *Actions*) |
-| `.github/workflows/pages.yml` | veröffentlicht die Seite auf GitHub Pages |
+| `index.html`, `assets/` | the site (plain HTML/CSS/JS, no build step) |
+| `assets/optimizer.worker.js` | optimizer (branch and bound in a Web Worker) |
+| `assets/bestiary.js` | Bestiary tab (search and filters) |
+| `data/monsters.json`, `data/skills.json`, `data/effects.json`, `data/meta.json` | monster, skill and effect data from SWARFARM |
+| `data/names-fallback.json` | fallback monster names in case the SWARFARM data is missing |
+| `images/monsters/`, `images/skills/`, `images/buffs/` | icons from the SWARFARM project |
+| `scripts/sync-swarfarm.mjs` | fetches data and missing icons from SWARFARM |
+| `.github/workflows/sync-swarfarm.yml` | runs the sync every Monday (or manually under *Actions*) |
+| `.github/workflows/pages.yml` | publishes the site on GitHub Pages |
 
-## Lokal starten
+## Run locally
 
 ```bash
-python3 -m http.server 8000   # dann http://localhost:8000 öffnen
-node scripts/sync-swarfarm.mjs   # Daten + Bilder holen (Node 20+)
-node scripts/sync-swarfarm.mjs --no-images   # nur Daten
+python3 -m http.server 8000   # then open http://localhost:8000
+node scripts/sync-swarfarm.mjs   # fetch data + images (Node 20+)
+node scripts/sync-swarfarm.mjs --no-images   # data only
 ```
 
-Die Seite muss über einen Webserver laufen (nicht per Doppelklick), weil sie `data/*.json` und den Web Worker nachlädt.
+The site has to run on a web server (not by double-clicking), because it loads `data/*.json` and the Web Worker.
 
-## Datenquellen und Rechte
+## Data sources and rights
 
-- Monster- und Skill-Daten: [SWARFARM-API](https://swarfarm.com/api/v2/). Die API ist frei, aber mengenbegrenzt; der Abgleich läuft deshalb nur einmal pro Woche und lädt nur fehlende Bilder.
-- Icons: aus dem [SWARFARM-Repository](https://github.com/swarfarm/swarfarm) (Code unter Apache-2.0), sonst von swarfarm.com.
-- Rückfall-Namen und Effizienz-Formel: [SW Exporter](https://github.com/Xzandro/sw-exporter).
-- Summoners War, Monsternamen, Bilder und Spieltexte sind Eigentum von **Com2uS**. Runenwerk ist ein inoffizielles, nicht kommerzielles Fan-Tool und steht in keiner Verbindung zu Com2uS.
+- Monster and skill data: [SWARFARM API](https://swarfarm.com/api/v2/). The API is free but rate limited, so the sync runs only once a week and downloads only missing images.
+- Icons: from the [SWARFARM repository](https://github.com/swarfarm/swarfarm) (code under Apache-2.0), otherwise from swarfarm.com.
+- Fallback names and efficiency formula: [SW Exporter](https://github.com/Xzandro/sw-exporter).
+- Summoners War, monster names, images and game texts are the property of **Com2uS**. Runenwerk is an unofficial, non-commercial fan tool and is not affiliated with Com2uS.
 
-Der Code von Runenwerk steht unter der [MIT-Lizenz](LICENSE). Sie gilt nicht für Spieldaten und Bilder.
+Runenwerk's code is under the [MIT license](LICENSE). It does not cover game data and images.

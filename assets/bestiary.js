@@ -1,14 +1,14 @@
 "use strict";
-/* Bestiary: alle Monster aus den SWARFARM-Daten durchsuchen und filtern.
-   Nutzt Globals aus app.js: MONSTERS, SKILLS_BY_ID, EFFECTS, DB, esc, imgTag, skillsBlock, leaderText, dlg, ELEM. */
+/* Bestiary: search and filter every monster from the SWARFARM data.
+   Uses globals from app.js: MONSTERS, SKILLS_BY_ID, EFFECTS, DB, esc, imgTag, skillsBlock, leaderText, dlg, ELEM. */
 const Bestiary = (() => {
   const EL_ORDER = [1, 2, 3, 4, 5];
-  const ARCH = [["Attack", "Angriff"], ["Defense", "Verteidigung"], ["HP", "HP"], ["Support", "Support"], ["Material", "Material"]];
-  const LEADER_STATS = [["Attack Power", "ATK"], ["Defense", "DEF"], ["HP", "HP"], ["Attack Speed", "SPD"], ["Critical Rate", "Krit-Rate"], ["Critical DMG", "Krit-Schaden"], ["Resistance", "RES"], ["Accuracy", "ACC"]];
-  const LEADER_AREAS = [["General", "Überall"], ["Arena", "Arena"], ["Guild", "Gilde"], ["Dungeon", "Dungeon"], ["Element", "Element"]];
-  // Kurzlisten für häufig gesuchte Effekte ohne eigenes Icon
-  const ENEMY_FX = [["Remove Buff", "Buffs entfernen"], ["Steal Buff", "Buffs stehlen"], ["Anti-Revive", "Keine Wiederbelebung"], ["Absorb ATB", "ATB absorbieren"], ["Decrease ATB", "ATB senken"], ["Increase Cooltime", "Abklingzeit +"], ["Destroy HP", "Max-HP zerstören"], ["Detonate Bomb", "Bomben zünden"]];
-  const TEAM_FX = [["Additional Turn", "Extra-Zug"], ["Increase ATB", "ATB erhöhen"], ["Reduce Cooltime", "Abklingzeit −"], ["Heal", "Heilung"], ["Revive", "Wiederbeleben"], ["Cleanse", "Debuffs entfernen"], ["Decrease Damage", "Schaden reduzieren"], ["Ignore DEF", "DEF ignorieren"], ["Guaranteed Critical Hit", "Garantierter Krit"], ["Ally Attack", "Gemeinsamer Angriff"]];
+  const ARCH = [["Attack", "Attack"], ["Defense", "Defense"], ["HP", "HP"], ["Support", "Support"], ["Material", "Material"]];
+  const LEADER_STATS = [["Attack Power", "ATK"], ["Defense", "DEF"], ["HP", "HP"], ["Attack Speed", "SPD"], ["Critical Rate", "CRI Rate"], ["Critical DMG", "CRI Dmg"], ["Resistance", "RES"], ["Accuracy", "ACC"]];
+  const LEADER_AREAS = [["General", "General"], ["Arena", "Arena"], ["Guild", "Guild"], ["Dungeon", "Dungeon"], ["Element", "Element"]];
+  // short lists for commonly searched effects without their own icon
+  const ENEMY_FX = [["Remove Buff", "Strip"], ["Steal Buff", "Steal"], ["Anti-Revive", "No revive"], ["Absorb ATB", "ATB absorb"], ["Decrease ATB", "ATB −"], ["Increase Cooltime", "Cooldown +"], ["Destroy HP", "Destroy HP"], ["Detonate Bomb", "Detonate"]];
+  const TEAM_FX = [["Additional Turn", "Extra turn"], ["Increase ATB", "ATB +"], ["Reduce Cooltime", "Cooldown −"], ["Heal", "Heal"], ["Revive", "Revive"], ["Cleanse", "Cleanse"], ["Decrease Damage", "DMG taken −"], ["Ignore DEF", "Ignore DEF"], ["Guaranteed Critical Hit", "Auto-crit"], ["Ally Attack", "Team up"]];
 
   const F = {
     q: "", match: "all",
@@ -20,14 +20,14 @@ const Bestiary = (() => {
 
   function build() {
     const all = [...MONSTERS.values()].filter((m) => m.obtainable && !m.homunculus && m.element >= 1 && m.element <= 5);
-    // Familienname = Name der unerweckten Form, damit „Lapis“ auch „Magical Archer“ findet
+    // family names, so "Lapis" also finds "Magical Archer"
     familyNames = new Map();
     for (const m of all) {
       const k = m.family;
       if (!familyNames.has(k)) familyNames.set(k, new Set());
       familyNames.get(k).add(m.name.toLowerCase());
     }
-    // höchste Erweckung je Familie und Element
+    // highest awakening per family and element
     const maxAw = new Map();
     for (const m of all) { const k = m.family + ":" + m.element; maxAw.set(k, Math.max(maxAw.get(k) ?? -1, m.awaken)); }
     pool = all.map((m) => ({ m, isMax: m.awaken === maxAw.get(m.family + ":" + m.element), skills: m.skills.map((id) => SKILLS_BY_ID.get(id)).filter(Boolean) }));
@@ -35,7 +35,7 @@ const Bestiary = (() => {
     ready = true;
   }
 
-  /* ---------- Filter-Oberfläche ---------- */
+  /* ---------- filter UI ---------- */
   const chip = (group, val, label, extra = "") => `<button type="button" class="chip bchip" data-g="${group}" data-v="${esc(val)}" aria-pressed="false" ${extra}>${label}</button>`;
   function fxChip(name, label, icon) {
     const img = icon ? `<img src="images/buffs/${encodeURIComponent(icon)}" alt="" onerror="this.parentNode.classList.remove('hasicon');this.remove()">` : "";
@@ -57,26 +57,26 @@ const Bestiary = (() => {
         <div class="chips">${ARCH.map(([v, l]) => chip("arch", v, l)).join("")}</div>
       </div>
       <div class="brow">
-        <div class="chips seg" data-radio="awaken">${[["max", "Höchste Stufe"], ["0", "Unerweckt"], ["1", "Erweckt"], ["2", "2. Erweckung"]].map(([v, l]) => chip("awaken", v, l)).join("")}</div>
-        <div class="chips seg" data-radio="source">${[["all", "Alle Quellen"], ["fusion", "Fusion"], ["farm", "Farmbar"], ["summon", "Beschwörung"]].map(([v, l]) => chip("source", v, l, hasSources ? "" : "disabled")).join("")}</div>
-        <div class="chips seg" data-radio="owned">${[["all", "Alle"], ["owned", "In meiner Box"], ["missing", "Fehlt mir"]].map(([v, l]) => chip("owned", v, l)).join("")}</div>
+        <div class="chips seg" data-radio="awaken">${[["max", "Max"], ["0", "0A"], ["1", "1A"], ["2", "2A"]].map(([v, l]) => chip("awaken", v, l)).join("")}</div>
+        <div class="chips seg" data-radio="source">${[["all", "All sources"], ["fusion", "Fusion"], ["farm", "F2P"], ["summon", "Summoned"]].map(([v, l]) => chip("source", v, l, hasSources ? "" : "disabled")).join("")}</div>
+        <div class="chips seg" data-radio="owned">${[["all", "All"], ["owned", "Owned"], ["missing", "Missing"]].map(([v, l]) => chip("owned", v, l)).join("")}</div>
       </div>
-      ${hasSources ? "" : `<p class="note">Quellen-Filter ist nach dem nächsten Daten-Abgleich verfügbar.</p>`}
+      ${hasSources ? "" : `<p class="note">The source filter becomes available after the next data sync.</p>`}
       <div class="bsec">
-        <div class="blbl"><span class="dot bad"></span>Debuffs</div><div class="chips">${debuffs.map((e) => fxChip(e.name, null, e.icon)).join("") || `<span class="note">Nach dem nächsten Daten-Abgleich verfügbar.</span>`}</div>
-        <div class="blbl"><span class="dot bad"></span>Gegen Gegner</div><div class="chips">${ENEMY_FX.filter(([n]) => usedFx.has(n)).map(([n, l]) => fxChip(n, l, "")).join("")}</div>
-        <div class="blbl"><span class="dot good"></span>Buffs</div><div class="chips">${buffs.map((e) => fxChip(e.name, null, e.icon)).join("") || `<span class="note">Nach dem nächsten Daten-Abgleich verfügbar.</span>`}</div>
-        <div class="blbl"><span class="dot good"></span>Fürs Team</div><div class="chips">${TEAM_FX.filter(([n]) => usedFx.has(n)).map(([n, l]) => fxChip(n, l, "")).join("")}</div>
-        <div class="blbl">Weitere</div><details><summary class="note">${rest.length} weitere Effekte</summary><div class="chips" style="margin-top:6px">${rest.map((e) => fxChip(e.name, null, "")).join("")}</div></details>
+        <div class="blbl"><span class="dot bad"></span>Debuffs</div><div class="chips">${debuffs.map((e) => fxChip(e.name, null, e.icon)).join("") || `<span class="note">Available after the next data sync.</span>`}</div>
+        <div class="blbl"><span class="dot bad"></span>Enemy</div><div class="chips">${ENEMY_FX.filter(([n]) => usedFx.has(n)).map(([n, l]) => fxChip(n, l, "")).join("")}</div>
+        <div class="blbl"><span class="dot good"></span>Buffs</div><div class="chips">${buffs.map((e) => fxChip(e.name, null, e.icon)).join("") || `<span class="note">Available after the next data sync.</span>`}</div>
+        <div class="blbl"><span class="dot good"></span>Utility</div><div class="chips">${TEAM_FX.filter(([n]) => usedFx.has(n)).map(([n, l]) => fxChip(n, l, "")).join("")}</div>
+        <div class="blbl">More</div><details><summary class="note">${rest.length} more effects</summary><div class="chips" style="margin-top:6px">${rest.map((e) => fxChip(e.name, null, "")).join("")}</div></details>
       </div>
       <div class="bsec">
         <div class="blbl"><span class="dot info"></span>Skill</div>
         <div class="brow tight">
-          <div class="chips seg" data-radio="slot">${[["any", "Jeder Skill"], ["1", "S1"], ["2", "S2"], ["3", "S3"], ["4", "S4"]].map(([v, l]) => chip("slot", v, l)).join("")}</div>
-          <div class="chips seg" data-radio="target">${[["any", "Jedes Ziel"], ["aoe", "Flächenangriff"], ["single", "Einzelziel"]].map(([v, l]) => chip("target", v, l)).join("")}</div>
-          <label class="check"><input type="checkbox" id="bCdOn"> Abklingzeit ≤ <input type="number" id="bCd" min="1" max="9" value="4" aria-label="Abklingzeit höchstens"></label>
-          <label class="check"><input type="checkbox" id="bHitsOn"> Treffer ≥ <input type="number" id="bHits" min="1" max="12" value="3" aria-label="Treffer mindestens"></label>
-          <select id="bScales" aria-label="Skaliert mit"><option value="">Skaliert mit …</option>${[...scales].sort().map((x) => `<option>${esc(x)}</option>`).join("")}</select>
+          <div class="chips seg" data-radio="slot">${[["any", "Any skill"], ["1", "S1"], ["2", "S2"], ["3", "S3"], ["4", "S4"]].map(([v, l]) => chip("slot", v, l)).join("")}</div>
+          <div class="chips seg" data-radio="target">${[["any", "Any target"], ["aoe", "AoE"], ["single", "Single target"]].map(([v, l]) => chip("target", v, l)).join("")}</div>
+          <label class="check"><input type="checkbox" id="bCdOn"> Cooldown ≤ <input type="number" id="bCd" min="1" max="9" value="4" aria-label="Maximum cooldown"></label>
+          <label class="check"><input type="checkbox" id="bHitsOn"> Hits ≥ <input type="number" id="bHits" min="1" max="12" value="3" aria-label="Minimum hits"></label>
+          <select id="bScales" aria-label="Scales with"><option value="">Scales with …</option>${[...scales].sort().map((x) => `<option>${esc(x)}</option>`).join("")}</select>
         </div>
         <div class="blbl"><span class="dot info"></span>Leader</div>
         <div class="brow tight">
@@ -95,7 +95,7 @@ const Bestiary = (() => {
     document.querySelectorAll("#bMatch .chip").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === F.match)));
   }
 
-  /* ---------- Filterlogik ---------- */
+  /* ---------- filter logic ---------- */
   function skillOk(s) {
     if (F.slot !== "any" && s.slot !== +F.slot) return false;
     if (F.target === "aoe" && !s.aoe) return false;
@@ -139,14 +139,14 @@ const Bestiary = (() => {
     return true;
   }
 
-  /* ---------- Raster ---------- */
+  /* ---------- grid ---------- */
   function render() {
     if (!ready) return;
     const list = pool.filter(matches);
     const by = new Map(EL_ORDER.map((e) => [e, []]));
     for (const p of list) by.get(p.m.element).push(p);
     for (const arr of by.values()) arr.sort((a, b) => b.m.natStars - a.m.natStars || a.m.name.localeCompare(b.m.name));
-    document.getElementById("bSummary").innerHTML = `<strong>${list.length.toLocaleString("de-DE")}</strong> Monster ${EL_ORDER.map((e) => `<span class="bcount"><span class="el el${e}"></span>${by.get(e).length}</span>`).join("")}`;
+    document.getElementById("bSummary").innerHTML = `<strong>${list.length.toLocaleString("en-US")}</strong> monsters ${EL_ORDER.map((e) => `<span class="bcount"><span class="el el${e}"></span>${by.get(e).length}</span>`).join("")}`;
     const out = [];
     for (const e of EL_ORDER) {
       const arr = by.get(e); if (!arr.length) continue;
@@ -158,7 +158,7 @@ const Bestiary = (() => {
       }
       out.push(`<section class="bgroup"><h3><span class="el el${e}"></span>${ELEM[e]} <span class="note">${arr.length}</span></h3><div class="bgrid">${tiles}</div></section>`);
     }
-    document.getElementById("bGrid").innerHTML = out.join("") || `<div class="empty">Kein Monster passt zu diesen Filtern.</div>`;
+    document.getElementById("bGrid").innerHTML = out.join("") || `<div class="empty">No monster matches these filters.</div>`;
   }
 
   /* ---------- Detail ---------- */
@@ -166,32 +166,32 @@ const Bestiary = (() => {
     const m = MONSTERS.get(+id); if (!m) return;
     const skills = m.skills.map((sid) => ({ s: SKILLS_BY_ID.get(sid), lv: null })).filter((x) => x.s).sort((a, b) => a.s.slot - b.s.slot);
     const ls = leaderText(m.leader), b = m.base || {};
-    const stats = [["HP", b.hp], ["ATK", b.atk], ["DEF", b.def], ["SPD", b.spd], ["KR", b.cr, "%"], ["KS", b.cd, "%"], ["RES", b.res, "%"], ["ACC", b.acc, "%"]];
+    const stats = [["HP", b.hp], ["ATK", b.atk], ["DEF", b.def], ["SPD", b.spd], ["CRI Rate", b.cr, "%"], ["CRI Dmg", b.cd, "%"], ["RES", b.res, "%"], ["ACC", b.acc, "%"]];
     const unit = DB && DB.units.find((u) => u.master === m.id);
     document.getElementById("monBody").innerHTML = `
       <div class="mhead">
         ${imgTag("monsters", m.image, m.name, "mimg")}
         <div class="mtitle">
           <h2 id="monTitle"><span class="el el${m.element}"></span>${esc(m.name)}</h2>
-          <p class="note">${esc(ELEM[m.element] || "")} · natürlich ${m.natStars}★ · ${esc(m.archetype || "")} · ${["unerweckt", "erweckt", "2. Erweckung"][m.awaken] || ""}${owned.has(m.id) ? " · in deiner Box" : ""}</p>
+          <p class="note">${esc(ELEM[m.element] || "")} · natural ${m.natStars}★ · ${esc(m.archetype || "")} · ${["unawakened", "awakened", "second awakening"][m.awaken] || ""}${owned.has(m.id) ? " · owned" : ""}</p>
           ${ls ? `<p><span class="pill">Leader</span> ${esc(ls)}</p>` : ""}
-          ${Array.isArray(m.sources) && m.sources.length ? `<p class="note">Quelle: ${m.sources.map(esc).join(", ")}</p>` : ""}
+          ${Array.isArray(m.sources) && m.sources.length ? `<p class="note">Source: ${m.sources.map(esc).join(", ")}</p>` : ""}
         </div>
       </div>
-      <div><h3>Grundwerte (Max-Level, ohne Runen)</h3>
-        <div class="statline">${stats.map(([l, v, u]) => `<div class="stat"><b>${l}</b>${v == null ? "–" : Number(v).toLocaleString("de-DE") + (u || "")}</div>`).join("")}</div>
+      <div><h3>Base stats (max level, no runes)</h3>
+        <div class="statline">${stats.map(([l, v, u]) => `<div class="stat"><b>${l}</b>${v == null ? "–" : Number(v).toLocaleString("en-US") + (u || "")}</div>`).join("")}</div>
       </div>
       ${skillsBlock(skills)}
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${unit ? `<button class="btn primary" type="button" id="monOpt">Im Optimizer öffnen</button>` : ""}
-        <button class="btn" type="button" id="monClose2">Schließen</button>
+        ${unit ? `<button class="btn primary" type="button" id="monOpt">Open in optimizer</button>` : ""}
+        <button class="btn" type="button" id="monClose2">Close</button>
       </div>`;
     if (unit) document.getElementById("monOpt").onclick = () => { dlg.close(); openUnit(unit.id); };
     document.getElementById("monClose2").onclick = () => dlg.close();
     dlg.showModal();
   }
 
-  /* ---------- Verdrahtung ---------- */
+  /* ---------- wiring ---------- */
   function wire() {
     const root = document.getElementById("v-bestiary");
     root.addEventListener("click", (e) => {
@@ -225,7 +225,7 @@ const Bestiary = (() => {
 
   function init() {
     if (ready) return;
-    if (!MONSTERS.size) { document.getElementById("bGrid").innerHTML = `<div class="empty">Die Monster-Daten von SWARFARM sind noch nicht geladen.</div>`; return; }
+    if (!MONSTERS.size) { document.getElementById("bGrid").innerHTML = `<div class="empty">The SWARFARM monster data has not been loaded yet.</div>`; return; }
     build(); renderFilters(); wire(); render();
   }
   function refreshOwned() {
