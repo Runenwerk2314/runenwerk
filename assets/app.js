@@ -195,12 +195,14 @@ function applyRelic(v, base, r){
 /* grind potential: every grindable substat (HP, ATK, DEF flat and %, SPD) at the best grind. Max value per grade from the
    SW Exporter mapping (Legend: HP 550, % 10, flat ATK/DEF 30, SPD 5). A grind never goes below the current one. */
 const GRIND_MAX={1:[120,200,250,450,550],2:[3,5,6,7,10],3:[8,12,18,22,30],4:[3,5,6,7,10],5:[8,12,18,22,30],6:[3,5,6,7,10],8:[2,2,3,4,5]};
-// best grind for this substat: "theory" = Legend stone, otherwise the best stone you own (set must match, Immemorial fits any set,
-// ancient stones only ancient runes; their exact ranges are not in the exporter data, so they count like normal stones of the same grade)
+// ancient grindstones (ancient runes only), max per grade Common…Legend, values from the in-game table
+const GRIND_MAX_ANC={1:[180,260,310,510,610],2:[5,7,8,9,12],3:[12,16,22,26,34],4:[5,7,8,9,12],5:[12,16,22,26,34],6:[5,7,8,9,12],8:[3,3,4,5,6]};
+// best grind for this substat: "theory" = Legend stone (Ancient Legend on ancient runes), otherwise the best stone you own
+// (set must match, Immemorial fits any set, ancient stones only ancient runes)
 function bestGrind(r, t, mine){
   if(!GRIND_MAX[t]) return 0;
-  if(!mine) return GRIND_MAX[t][4];
-  let b=0; for(const g of (DB.grinds||[])) if(g.stat===t && (g.set===r.set||g.set===99) && (!g.ancient||r.ancient)){ const q=g.rank>10?g.rank-10:g.rank; if(q>=1&&q<=5) b=Math.max(b,GRIND_MAX[t][q-1]); }
+  if(!mine) return (r.ancient?GRIND_MAX_ANC:GRIND_MAX)[t][4];
+  let b=0; for(const g of (DB.grinds||[])) if(g.stat===t && (g.set===r.set||g.set===99) && (!g.ancient||r.ancient)){ const q=g.rank>10?g.rank-10:g.rank; if(q>=1&&q<=5) b=Math.max(b,(g.ancient?GRIND_MAX_ANC:GRIND_MAX)[t][q-1]); }
   return b;
 }
 function grindPot(r, mine){
