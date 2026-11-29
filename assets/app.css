@@ -290,3 +290,11 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .savedpic .tpic{width:44px;height:44px;margin:0}
 .savedpic .tpic img{width:100%;height:100%}
 .savedpic:hover,.savedpic.on{border-color:var(--accent)}
+/* single rune / artifact lock */
+.rcard.haslock{position:relative;padding-right:34px}
+.ilock{position:absolute;top:5px;right:5px;width:24px;height:24px;display:grid;place-items:center;padding:0;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--muted);cursor:pointer}
+.ilock svg{width:13px;height:13px;fill:currentColor}
+.ilock:hover{border-color:var(--accent);color:var(--fg)}
+.ilock.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.ilock.other{color:var(--warn)}
+.ilock:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
