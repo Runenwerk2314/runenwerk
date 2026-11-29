@@ -335,14 +335,17 @@ function metricsOf(v, g){
   return {ehp, ehpb, dmg: g.fixed?m:m*(1+g.su+v[5]/100), avg: g.fixed?m:m*(1+g.su+cr*v[5]/100)};
 }
 let curSkills=[];
-const selSkill=()=>{ const v=document.getElementById("oSkill").value; return v===""?null:curSkills[+v]||null; };
+// without a chosen skill: general damage = ATK × (1 + CRI Dmg), average with CRI Rate (swcalc crit term, multiplier ATK × 1)
+const GENERIC_DMG={expr:"(a)", fn:a=>a, hits:1, su:0, fixed:false, partial:false, generic:true, sk:null};
+const selSkill=()=>{ const v=document.getElementById("oSkill").value; return v===""?GENERIC_DMG:curSkills[+v]||GENERIC_DMG; };
 function metricLine(v, ref){
   const g=selSkill(), a=metricsOf(v,g), b=ref?metricsOf(ref,g):null;
   const cell=(label,key,title)=>{ const x=a[key]; if(x==null) return `<div class="stat metric"><b>${label}</b>–</div>`;
     const d=b&&b[key]!=null?x-b[key]:0, ds=b&&Math.round(d)!==0?`<span class="${d>0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:"";
     return `<div class="stat metric" title="${esc(title)}"><b>${label}</b>${fmt(x)}${ds}</div>`; };
-  const sn=g?`S${g.sk.slot}`:"";
-  const dmgCells = g ? `${cell("DMG "+sn,"dmg",g?`${g.sk.name}: damage on a crit hit, before enemy DEF${g.partial?" (part based on target HP not counted)":""}`:"")}${cell("Avg DMG "+sn,"avg",g?`${g.sk.name}: average damage with your CRI Rate (max 100%), before enemy DEF`:"")}` : "";
+  const sn=g.generic?"":` S${g.sk.slot}`;
+  const what=g.generic?"ATK × (1 + CRI Dmg)":`${g.sk.name} (S${g.sk.slot}${g.hits>1?`, ${g.hits} hits`:""}), skill-ups included`;
+  const dmgCells = `${cell("DMG"+sn,"dmg",`Damage on a crit hit: ${what}, before enemy DEF${g.partial?" (part based on target HP not counted)":""}`)}${cell("Avg DMG"+sn,"avg",`Average damage with your CRI Rate (max 100%): ${what}, before enemy DEF`)}`;
   return `<div class="statline metrics">${dmgCells}${cell("E.HP","ehp","Effective HP: HP × (1142 + 3.572 × DEF) / 1000")}${cell("E.HP DEF break","ehpb","Effective HP while you have Defense Break (−70% DEF)")}</div>`;
 }
 function towersVal(){ const o={}; for(const k of ["hp","atk","def","spd","cd"]) o[k]=+document.getElementById("t_"+k).value||0; return o; }
@@ -352,7 +355,7 @@ function selectUnit(id){
   const u=selUnit, s=statsOf(u,u.runes,towersVal());
   if(changed){
     curSkills=dmgSkills(u);
-    document.getElementById("oSkill").innerHTML = curSkills.length ? `<option value="">– none –</option>`+curSkills.map((g,i)=>`<option value="${i}">S${g.sk.slot} · ${esc(g.sk.name)}${g.hits>1?` (${g.hits} hits)`:""}</option>`).join("") : `<option value="">No damage formula for this monster</option>`;
+    document.getElementById("oSkill").innerHTML = curSkills.length ? `<option value="">General (ATK × CRI Dmg)</option>`+curSkills.map((g,i)=>`<option value="${i}">S${g.sk.slot} · ${esc(g.sk.name)}${g.hits>1?` (${g.hits} hits)`:""}</option>`).join("") : `<option value="">General (ATK × CRI Dmg)</option>`;
     document.getElementById("oSkill").value="";
     lastTop=null;
   }
@@ -377,7 +380,6 @@ function runOptimizer(ev){
   const norm=[u.base.hp*0.08, u.base.atk*0.08, u.base.def*0.08, 6, 6, 7, 8, 8];
   const g=selSkill();
   if(o.goal!=="lin"){
-    if((o.goal==="dmg"||o.goal==="avg") && !g){ document.getElementById("oStatus").textContent=curSkills.length?"Pick a damage skill first (under Goal).":"This monster has no skill with a damage formula. Pick another goal."; return; }
     // candidate pools: rank runes by how much one max roll of each stat raises the goal at the current build
     const v0=statsOf(u,u.runes,o.towers); v0[4]=Math.min(v0[4],80);
     const f=v=>{ const m=metricsOf(v,g); return o.goal==="dmg"?m.dmg:o.goal==="avg"?m.avg:o.goal==="ehp"?m.ehp:m.ehpb; };
