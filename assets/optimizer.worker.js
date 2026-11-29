@@ -70,7 +70,7 @@ async function run(msg) {
   }
   // best pair for rune stats vr; lin: score via linF(v2, flat) instead of the goal. Returns null when no pair meets the limits.
   const v2 = new Float64Array(8), adB = new Float64Array(4);
-  const TN = typeof TIGHT_NODE === "undefined" ? true : TIGHT_NODE, TL = typeof TIGHT_LEAF === "undefined" ? false : TIGHT_LEAF, TC = typeof TIGHT_CHILD === "undefined" ? false : TIGHT_CHILD;
+  const TN = true, TL = false, TC = false;   // per-pair bound at each node only: tighter there pays off, at children and leaves it costs more than it saves
   function bestCombo(vr, linF) {
     let best = null;
     for (const c of combos) {
