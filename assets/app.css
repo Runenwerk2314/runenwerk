@@ -69,7 +69,7 @@ tbody tr:hover{background:var(--sunk)}
 tr.click{cursor:pointer}
 .subs{display:flex;flex-direction:column;gap:1px;font-family:var(--f-mono);font-size:12px}
 .grind{color:var(--teal);font-weight:600}
-.gem{color:var(--accent);font-weight:600}
+.gem{color:var(--accent);font-weight:600;display:inline-flex;vertical-align:-2px}
 .eff{font-weight:600}
 .eff.hi{color:var(--good)} .eff.mid{color:var(--fg)} .eff.lo{color:var(--bad)}
 .el{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:baseline}

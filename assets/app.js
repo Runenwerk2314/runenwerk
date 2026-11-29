@@ -195,11 +195,13 @@ const effClass = e => e>=100?"hi":(e<70?"lo":"mid");
 
 /* ---------- rendering helpers ---------- */
 const runeLoc = r => r.unit ? (unitById.get(r.unit)||{}).name || "Monster" : "Inventory";
+// circular arrow for substats changed with a gem (enchanted gem)
+const GEM_ICON='<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M21 3.5v5.5h-5.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 function subsHtml(r){
   const lines=[];
   if(r.innate) lines.push(`<span class="note">${esc(STATN[r.innate[0]])} +${r.innate[1]} (innate)</span>`);
   for(const s of r.subs){
-    lines.push(`<span>${esc(STATN[s.t])} +${s.v}${s.grind?` <span class="grind">+${s.grind}</span>`:""}${s.gem?` <span class="gem">◆</span>`:""}</span>`);
+    lines.push(`<span>${esc(STATN[s.t])} +${s.v}${s.grind?` <span class="grind">+${s.grind}</span>`:""}${s.gem?` <span class="gem" title="Gem: this substat was converted" aria-label="converted with a gem">${GEM_ICON}</span>`:""}</span>`);
   }
   return `<div class="subs">${lines.join("")}</div>`;
 }
