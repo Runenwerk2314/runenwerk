@@ -5,8 +5,13 @@
 // Goals "dmg", "avg", "ehp", "ehpb": phase 1 runs weighted searches that follow the goal's gradient
 // to find strong builds fast; phase 2 is an exact search with a bound that is valid because every
 // goal only grows with each stat. Phase 2 stops at a time limit and then reports "not proven".
+// Artifacts: msg.art holds groups per side (element / archetype), one per main stat, each with a flat stat vector and
+// the artifacts' damage effects (cd, add). Every build gets the best pair. For a fixed main-stat pair the goal is linear
+// in the effects, so the best artifact of each side is found on its own. Bounds use the largest flat stats and effects.
 let floorExt = -Infinity, go = null;
 const yieldNow = () => new Promise(r => setTimeout(r, 0));
+// yield to the message queue (floor updates) at most every 20 ms: browsers clamp setTimeout to about 4 ms each time
+let lastYield = 0;
 self.onmessage = (e) => {
   const d = e.data;
   if (d.type === "floor") { if (d.v > floorExt) floorExt = d.v; }
@@ -16,15 +21,72 @@ self.onmessage = (e) => {
 
 async function run(msg) {
   const {base, cands, setBonus, setNeed, reqSets, noBroken, mins, maxs = [], w, norm, wEff, topK, INT,
-         goal = "lin", cap = [], dmg = null, part = 0, parts = 1, timeLimit = 20000} = msg;
+         goal = "lin", cap = [], dmg = null, art = null, part = 0, parts = 1, timeLimit = 20000} = msg;
   const CAP = 100, lin = goal === "lin", n = 6;
   const mult = dmg ? new Function("a", "d", "h", "s", "return " + dmg.expr) : null;
-  const goalVal = v => {
+  const addK = art ? art.addK : 0, Z4 = [0, 0, 0, 0], dmgW = dmg && !dmg.fixed;
+  const goalCore = (v, cd, ad) => {
     if (goal === "ehp") return v[0] * (1142 + 3.572 * v[2]) / 1000;
     if (goal === "ehpb") return v[0] * (1142 + 3.572 * v[2] * 0.3) / 1000;
-    const m = mult(v[1], v[2], v[0], v[3]) * dmg.hits; if (dmg.fixed) return m;
-    return goal === "dmg" ? m * (1 + dmg.su + v[5] / 100) : m * (1 + dmg.su + Math.min(v[4], CAP) / 100 * v[5] / 100);
+    const m = mult(v[1], v[2], v[0], v[3]) * dmg.hits, add = dmg.hits * addK * (ad[0] * v[0] + ad[1] * v[1] + ad[2] * v[2] + ad[3] * v[3]) / 100;
+    if (dmg.fixed) return m + add;
+    return (goal === "avg" ? m * (1 + dmg.su + Math.min(v[4], CAP) / 100 * (v[5] + cd) / 100) : m * (1 + dmg.su + (v[5] + cd) / 100)) + add;
   };
+  // artifact pairs: every element group × archetype group
+  const NONE = [{flat: [0, 0, 0, 0, 0, 0, 0, 0], items: [{id: 0, cd: 0, add: Z4}]}];
+  const sideE = art && art.E.length ? art.E : NONE, sideA = art && art.A.length ? art.A : NONE;
+  const combos = []; for (const ge of sideE) for (const ga of sideA) combos.push({f: ge.flat.map((x, k) => x + ga.flat[k]), ge, ga});
+  const flatMax = new Float64Array(8); for (const c of combos) for (let k = 0; k < 8; k++) flatMax[k] = Math.max(flatMax[k], c.f[k]);
+  const goalVal = v => goalCore(v, 0, Z4);            // runes only (used for gradients)
+  // bound: stats at their bound plus the largest flat stats, then per side the artifact that is best at those stats.
+  // Valid because each artifact's gain grows with every stat, so its gain at the bound is at least its real gain.
+  const paretoIt = list => list.filter(a => !list.some(b => b !== a && b.cd >= a.cd && b.add.every((x, i) => x >= a.add[i]) && (b.cd > a.cd || b.add.some((x, i) => x > a.add[i]) || b.id < a.id)));
+  const uE = paretoIt(sideE.flatMap(g => g.items)), uA = paretoIt(sideA.flatMap(g => g.items));
+  const xU = new Float64Array(8), dmgGoal = goal === "dmg" || goal === "avg";
+  const bestLin = (L, cC, sC) => { let bs = 0; for (const it of L) { const x = it.cd * cC + sC * (it.add[0] * xU[0] + it.add[1] * xU[1] + it.add[2] * xU[2] + it.add[3] * xU[3]); if (x > bs) bs = x; } return bs; };
+  for (const g of [...sideE, ...sideA]) g.u = paretoIt(g.items);
+  const goalValUB = (v, tight) => {
+    if (!dmgGoal || !tight || combos.length === 1) {   // one bound with the largest flat stats and the best artifacts of each side
+      for (let k = 0; k < 8; k++) xU[k] = v[k] + flatMax[k];
+      let sc = goalCore(xU, 0, Z4); if (!dmgGoal) return sc;
+      const m = mult(xU[1], xU[2], xU[0], xU[3]) * dmg.hits, cC = dmgW ? m / 100 * (goal === "avg" ? Math.min(xU[4], CAP) / 100 : 1) : 0, sC = dmg.hits * addK / 100;
+      return sc + bestLin(uE, cC, sC) + bestLin(uA, cC, sC);
+    }
+    let best = -Infinity;   // tighter: one bound per main-stat pair
+    for (const c of combos) {
+      for (let k = 0; k < 8; k++) xU[k] = v[k] + c.f[k];
+      const m = mult(xU[1], xU[2], xU[0], xU[3]) * dmg.hits, cC = dmgW ? m / 100 * (goal === "avg" ? Math.min(xU[4], CAP) / 100 : 1) : 0, sC = dmg.hits * addK / 100;
+      const sc = goalCore(xU, 0, Z4) + bestLin(c.ge.u, cC, sC) + bestLin(c.ga.u, cC, sC); if (sc > best) best = sc;
+    }
+    return best;
+  };
+  // best artifact of one group for stats v: the goal is linear in (cd, add) for fixed stats (damage goals); else the first one
+  function pickItem(items, v) {
+    if (items.length === 1 || !dmg) return items[0];
+    const m = mult(v[1], v[2], v[0], v[3]) * dmg.hits, cC = dmgW ? m / 100 * (goal === "avg" ? Math.min(v[4], CAP) / 100 : 1) : 0, sC = dmg.hits * addK / 100;
+    let best = items[0], bs = -Infinity;
+    for (const it of items) { const x = it.cd * cC + sC * (it.add[0] * v[0] + it.add[1] * v[1] + it.add[2] * v[2] + it.add[3] * v[3]); if (x > bs) { bs = x; best = it; } }
+    return best;
+  }
+  // best pair for rune stats vr; lin: score via linF(v2, flat) instead of the goal. Returns null when no pair meets the limits.
+  const v2 = new Float64Array(8), adB = new Float64Array(4);
+  const TN = typeof TIGHT_NODE === "undefined" ? true : TIGHT_NODE, TL = typeof TIGHT_LEAF === "undefined" ? false : TIGHT_LEAF, TC = typeof TIGHT_CHILD === "undefined" ? false : TIGHT_CHILD;
+  function bestCombo(vr, linF) {
+    let best = null;
+    for (const c of combos) {
+      let ok = true;
+      for (let k = 0; k < 8; k++) { v2[k] = vr[k] + c.f[k]; if ((mins[k] !== null && v2[k] < mins[k]) || (maxs[k] != null && v2[k] > maxs[k])) { ok = false; break; } }
+      if (!ok) continue;
+      if (linF) { const sc = linF(v2, c.f); if (!best || sc > best.sc) best = {sc, v: Array.from(v2), c}; continue; }   // artifacts do not change a weighted score
+      const ie = pickItem(c.ge.items, v2), ia = pickItem(c.ga.items, v2);
+      adB[0] = ie.add[0] + ia.add[0]; adB[1] = ie.add[1] + ia.add[1]; adB[2] = ie.add[2] + ia.add[2]; adB[3] = ie.add[3] + ia.add[3];
+      const sc = goalCore(v2, ie.cd + ia.cd, adB);
+      if (!best || sc > best.sc) best = {sc, v: Array.from(v2), arts: [ie.id, ia.id], cd: ie.cd + ia.cd, ad: Array.from(adB)};
+    }
+    if (best && linF) { const ie = pickItem(best.c.ge.items, best.v), ia = pickItem(best.c.ga.items, best.v);
+      best.arts = [ie.id, ia.id]; best.cd = ie.cd + ia.cd; best.ad = [0, 1, 2, 3].map(i => ie.add[i] + ia.add[i]); delete best.c; }
+    return best;
+  }
   const ids = Object.keys(setNeed).map(Number);
   const b2 = ids.filter(s => setNeed[s] === 2), b4 = ids.filter(s => setNeed[s] === 4);
   const mx = (arr, f) => arr.length ? Math.max(0, ...arr.map(f)) : 0;
@@ -64,6 +126,7 @@ async function run(msg) {
     for (let d = n - 1; d >= 0; d--) { remMax[d] = remMax[d + 1] + (C[d].length ? Math.max(...C[d].map(c => c.scN)) : 0);
       for (let k = 0; k < 8; k++) remStat[k][d] = remStat[k][d + 1] + (C[d].length ? Math.max(...C[d].map(c => c.v[k])) : 0); }
     const setUB = Math.max(3 * mx(b2, bonusN), mx(b4, bonusN) + mx(b2, bonusN));
+    let artUB = -Infinity; for (const c of combos) artUB = Math.max(artUB, scoreN(c.f));
     const valN = {}; for (const sid of setIds) valN[sid] = Math.max(0, bonusN(sid));
     const valK = []; for (let k = 0; k < 8; k++) { valK.push({}); for (const sid of setIds) valK[k][sid] = setBonus[sid][k]; }
     const relK = []; for (let k = 0; k < 8; k++) if (wv[k] > 0 || mins[k] !== null) relK.push(k);
@@ -72,8 +135,8 @@ async function run(msg) {
     const eff = () => Math.max(floor, shareFloor ? floorExt : -Infinity);
     const capUB = (d, extra) => { let s = 0; for (const k of capW) { const hi = Math.max(CAP, base[k]); s += wv[k] * (Math.min(hi, base[k] + acc[k] + (extra ? extra[k] : 0) + remStat[k][d] + setUBstat[k]) - base[k]) / norm[k]; } return s; };
     const capUBdyn = d => { let s = 0; for (const k of capW) { const hi = Math.max(CAP, base[k]); s += wv[k] * (Math.min(hi, base[k] + acc[k] + remStat[k][d] + setDyn(valK[k], cnt, intang, n - d)) - base[k]) / norm[k]; } return s; };
-    const goalUBdyn = d => { for (let k = 0; k < 8; k++) vOpt[k] = base[k] + acc[k] + remStat[k][d] + (relK.includes(k) ? setDyn(valK[k], cnt, intang, n - d) : setUBstat[k]); return goalVal(vOpt); };
-    const goalUB = (d, extra) => { for (let k = 0; k < 8; k++) vOpt[k] = base[k] + acc[k] + (extra ? extra[k] : 0) + remStat[k][d] + setUBstat[k]; return goalVal(vOpt); };
+    const goalUBdyn = d => { for (let k = 0; k < 8; k++) vOpt[k] = base[k] + acc[k] + remStat[k][d] + (relK.includes(k) ? setDyn(valK[k], cnt, intang, n - d) : setUBstat[k]); return goalValUB(vOpt, TN); };
+    const goalUB = (d, extra) => { for (let k = 0; k < 8; k++) vOpt[k] = base[k] + acc[k] + (extra ? extra[k] : 0) + remStat[k][d] + setUBstat[k]; return goalValUB(vOpt, TC); };
     function leaf(partSc) {
       let best = null, bestSc = -Infinity;
       const tryC = (c) => { const dn = done(c);
@@ -82,17 +145,18 @@ async function run(msg) {
         if (noBroken) { let used = 0; for (const s of dn) used += setNeed[s]; if (used < 6) return; }
         const v = new Float64Array(8); for (let k = 0; k < 8; k++) v[k] = base[k] + acc[k];
         for (const s of dn) { const b = setBonus[s]; if (b) for (let k = 0; k < 8; k++) v[k] += b[k]; }
-        for (let k = 0; k < 8; k++) { if (mins[k] !== null && v[k] < mins[k]) return; if (maxs[k] != null && v[k] > maxs[k]) return; }
-        let sc;
-        if (mode === "lin") { sc = partSc; for (const s of dn) sc += bonusScore(s); sc -= overPenalty(v); } else sc = goalVal(v);
-        if (sc > bestSc) { bestSc = sc; best = {v: Array.from(v), sets: dn}; } };
+        let linF = null;
+        if (mode === "lin") { let ps = partSc; for (const s of dn) ps += bonusScore(s); linF = (v2, f) => ps + score(f) - overPenalty(v2); }
+        if (mode === "goal" && bestSc === -Infinity && top.length >= K && goalValUB(v, TL) <= eff()) return;   // exact rune stats: cheap check first
+        const bc = bestCombo(v, linF); if (!bc) return;
+        if (bc.sc > bestSc) { bestSc = bc.sc; best = {v: bc.v, vr: Array.from(v), sets: dn, arts: bc.arts, cd: bc.cd, ad: bc.ad}; } };
       if (intang > 0) { tryC(cnt); for (const s in cnt) { cnt[s]++; tryC(cnt); cnt[s]--; } for (const s in need) { if (!(s in cnt)) { cnt[s] = 1; tryC(cnt); delete cnt[s]; } } }
       else tryC(cnt);
       if (!best) return;
       if (top.length < K || bestSc > eff()) {
         if (bestSc <= floorExt && shareFloor) return;
         const idl = pick.map(p => p.i), kk = keyOf(idl); if (inTop.has(kk)) return;
-        top.push({sc: bestSc, v: best.v, sets: best.sets, ids: idl}); inTop.add(kk); top.sort((a, b) => b.sc - a.sc); if (top.length > K) { for (const x of top.splice(K)) inTop.delete(keyOf(x.ids)); }
+        top.push({sc: bestSc, v: best.v, vr: best.vr, sets: best.sets, ids: idl, arts: best.arts, cd: best.cd, ad: best.ad}); inTop.add(kk); top.sort((a, b) => b.sc - a.sc); if (top.length > K) { for (const x of top.splice(K)) inTop.delete(keyOf(x.ids)); }
         if (top.length === K) { floor = top[K - 1].sc; if (shareFloor && floor > sentFloor + 1e-9) { sentFloor = floor; self.postMessage({type: "floor", v: floor}); } }
       }
     }
@@ -103,13 +167,13 @@ async function run(msg) {
       if (visited >= budget) return;
       let missing = 0; for (const s in need) { const m = need[s] - (cnt[s] || 0); if (m > 0) missing += m; }
       if (missing - (intang > 0 ? 1 : 0) > n - d) return;
-      if (full()) { const fl = eff(); if (mode === "lin" ? partN + remMax[d] + setDyn(valN, cnt, intang, n - d) + capUBdyn(d) <= fl : goalUBdyn(d) <= fl) return; }
-      for (let k = 0; k < 8; k++) { if (mins[k] !== null && base[k] + acc[k] + remStat[k][d] + setDyn(valK[k], cnt, intang, n - d) < mins[k]) return; if (maxs[k] != null && base[k] + acc[k] > maxs[k]) return; }
+      if (full()) { const fl = eff(); if (mode === "lin" ? partN + remMax[d] + setDyn(valN, cnt, intang, n - d) + capUBdyn(d) + artUB <= fl : goalUBdyn(d) <= fl) return; }
+      for (let k = 0; k < 8; k++) { if (mins[k] !== null && base[k] + acc[k] + remStat[k][d] + setDyn(valK[k], cnt, intang, n - d) + flatMax[k] < mins[k]) return; if (maxs[k] != null && base[k] + acc[k] > maxs[k]) return; }
       const list = C[d];
       for (let j = 0; j < list.length; j++) {
         const c = list[j];
         if (full()) { const fl = eff();
-          if (mode === "lin") { if (partN + c.scN + remMax[d + 1] + setUB + capUB(d + 1, c.v) <= fl) { if (!capW.length) break; continue; } }
+          if (mode === "lin") { if (partN + c.scN + remMax[d + 1] + setUB + capUB(d + 1, c.v) + artUB <= fl) { if (!capW.length) break; continue; } }
           else if (goalUB(d + 1, c.v) <= fl) continue; }
         enter(d, c); rec(d + 1, partSc + c.sc, partN + c.scN); leave(d, c);
         if (Date.now() - lastPost > 500) { lastPost = Date.now(); self.postMessage({type: "tick", visited: visitedAll + visited}); }
@@ -126,12 +190,12 @@ async function run(msg) {
         if (mode === "goal" && Date.now() > deadline) { stopped = true; break; }
         const ca = L0[a], cb = L1[b];
         if (full()) { const fl = eff(), ex = new Float64Array(8); for (let k = 0; k < 8; k++) ex[k] = cb.v[k];
-          const ub = mode === "lin" ? ca.scN + cb.scN + remMax[2] + setUB + capUB(2, ex) : goalUB(2, ex);
+          const ub = mode === "lin" ? ca.scN + cb.scN + remMax[2] + setUB + capUB(2, ex) + artUB : goalUB(2, ex);
           if (ub <= fl) { mine++; continue; } }
         enter(1, cb); rec(2, ca.sc + cb.sc, ca.scN + cb.scN); leave(1, cb);
         mine++;
         if (onProgress && (mine & 7) === 0) onProgress(counter / total);
-        await yieldNow();
+        if (Date.now() - lastYield > 20) { await yieldNow(); lastYield = Date.now(); }
         if (visited >= budget) break;
       }
       leave(0, L0[a]);
@@ -149,7 +213,7 @@ async function run(msg) {
   }
 
   // phase 1: weighted searches along the goal's gradient
-  const grad = v => { const f0 = goalVal(v) || 1; return w.map((_, k) => { if (cap.includes(k) && v[k] >= CAP) return 0; const x = v.slice(); x[k] += norm[k]; return Math.max(0, (goalVal(x) - f0) / f0 * 10); }); };
+  const grad = b => { const gv = x => goalCore(x, b.cd, b.ad), v = b.v, f0 = gv(v) || 1; return w.map((_, k) => { if (cap.includes(k) && v[k] >= CAP) return 0; const x = v.slice(); x[k] += norm[k]; return Math.max(0, (gv(x) - f0) / f0 * 10); }); };
   const key = wv => wv.map(x => x.toFixed(2)).join(",");
   const pool = new Map(), tried = new Set(), queue = [w];
   const MAXPASS = 3; let pass = 0; // only needs a good starting floor, phase 2 is exact
@@ -157,10 +221,11 @@ async function run(msg) {
     const wv = queue.shift(), kk = key(wv); if (tried.has(kk)) continue; tried.add(kk); pass++;
     const top = await search(wv, 0, 40, "lin", false, 300000 / parts, null);
     let best = null;
-    for (const b of top) { const id = b.ids.slice().sort().join(","), sc = goalVal(b.v);
-      if (!pool.has(id) || pool.get(id).sc < sc) pool.set(id, {...b, sc}); if (!best || sc > best.sc) best = {...b, sc}; }
+    for (const b0 of top) { const bc = bestCombo(b0.vr, null); if (!bc) continue;
+      const b = {...b0, sc: bc.sc, v: bc.v, arts: bc.arts, cd: bc.cd, ad: bc.ad}, id = b.ids.slice().sort().join(","), sc = b.sc;
+      if (!pool.has(id) || pool.get(id).sc < sc) pool.set(id, b); if (!best || sc > best.sc) best = b; }
     self.postMessage({type: "progress", p: 0.3 * pass / MAXPASS, visited: visitedAll});
-    if (best) { const g = grad(best.v); if (g.some(x => x > 0)) queue.unshift(g); }
+    if (best) { const g = grad(best); if (g.some(x => x > 0)) queue.unshift(g); }
   }
   const p1 = [...pool.values()].sort((a, b) => b.sc - a.sc).slice(0, topK);
   // share phase-1 results, wait for the global floor from the main thread
