@@ -62,13 +62,15 @@ function sanitize(raw){
   const units=[], runes=[], arts=[], seen=new Set(), relics=[], seenR=new Set();
   const addRelic=r=>{ if(!r||!r.pri_effect||!r.sec_effect) return 0; if(!seenR.has(r.rid)){ seenR.add(r.rid); relics.push(normRelic(r)); } return r.rid; };
   const addArt=(a,unitId)=>{ if(!a||seen.has(a.rid)||!a.pri_effect) return; seen.add(a.rid); arts.push(normArt(a,unitId)); };
+  // Monster Storage = building master id 25; units placed in it carry its building_id
+  const stoIds=new Set((raw.building_list||[]).filter(b=>b.building_master_id===25).map(b=>b.building_id));
   for(const u of raw.unit_list){
     for(const a of (u.artifacts||[])) addArt(a, u.unit_id);
     const art={hp:0,atk:0,def:0};
     for(const a of (u.artifacts||[])){ const t=a.pri_effect&&a.pri_effect[0], v=a.pri_effect?a.pri_effect[1]:0; if(t===100)art.hp+=v; if(t===101)art.atk+=v; if(t===102)art.def+=v; }
     units.push({id:u.unit_id, master:u.unit_master_id, name:monsterName(u.unit_master_id), el:u.attribute, stars:u.class, level:u.unit_level,
       base:{hp:u.con*15, atk:u.atk, def:u.def, spd:u.spd, cr:u.critical_rate, cd:u.critical_damage, res:u.resist, acc:u.accuracy}, art,
-      skills:(u.skills||[]).map(s=>[s[0],s[1]]), relic:(u.relics||[]).map(addRelic).find(Boolean)||0});
+      skills:(u.skills||[]).map(s=>[s[0],s[1]]), storage:stoIds.has(u.building_id), relic:(u.relics||[]).map(addRelic).find(Boolean)||0});
     for(const r of (u.runes||[])) runes.push(normRune(r, u.unit_id));
   }
   for(const r of raw.runes) runes.push(normRune(r, 0));
@@ -396,6 +398,12 @@ document.getElementById("aKind").addEventListener("click",e=>{ if(!e.target.clos
 document.addEventListener("click",e=>{ const d=document.getElementById("aKindBox"); if(d.open&&!d.contains(e.target)) d.open=false; });
 document.getElementById("moreArts").addEventListener("click",()=>{ artShown+=100; renderArts(false); });
 
+// where runes may come from: the monster's own runes always; "only inventory" / "only storage" (both = either) override "allow other monsters"
+function runeSrcOk(r,u,o){
+  if(r.unit===u.id) return true;
+  if(o.invOnly||o.stoOnly) return (o.invOnly&&!r.unit) || (o.stoOnly&&!!r.unit&&!!(unitById.get(r.unit)||{}).storage);
+  return o.others||!r.unit;
+}
 /* ---------- optimizer UI ---------- */
 const PRESETS = {
   dmg:{hp:0,atk:1,def:0,spd:0.5,cr:1,cd:1,res:0,acc:0,eff:0},
@@ -693,7 +701,7 @@ function readOptions(){
   const mains={}; document.querySelectorAll(".chips[data-slot]").forEach(el=>{ const on=[...el.querySelectorAll('[aria-pressed="true"]')].map(b=>+b.dataset.t); if(on.length) mains[el.dataset.slot]=on; });
   return { sets, noBroken:document.getElementById("oNoBroken").checked, mains,
     mins:VK.map(k=>num("min_"+k)), maxs:VK.map(k=>num("max_"+k)), weights:VK.map(k=>+document.getElementById("w_"+k).value||0), wEff:+document.getElementById("w_eff").value||0,
-    others:document.getElementById("oOthers").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, dominated:document.getElementById("oDominated").checked, sim15:document.getElementById("oSim15").checked, topK:+document.getElementById("oTop").value, towers:towersVal(), goal:document.getElementById("oGoal").value,
+    others:document.getElementById("oOthers").checked, invOnly:document.getElementById("oInvOnly").checked, stoOnly:document.getElementById("oStoOnly").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, dominated:document.getElementById("oDominated").checked, sim15:document.getElementById("oSim15").checked, topK:+document.getElementById("oTop").value, towers:towersVal(), goal:document.getElementById("oGoal").value,
     artOpt:document.getElementById("oArtOpt").checked, artE:artChoice("E"), artA:artChoice("A"), artR:artChoice("R") };
 }
 
@@ -715,7 +723,7 @@ function runOptimizer(ev){
   const needSets=new Set(o.sets);
   let fill=0; for(const s of o.sets) fill+=SETS[s][1];
   const restrictToSets = fill>=6; // all six slots are claimed by required sets
-  const pool=DB.runes.filter(r=>(o.others||!r.unit||r.unit===u.id)&&(!o.only12||r.level>=12)&&(!restrictToSets||needSets.has(r.set)||r.set===INTANGIBLE)&&(!o.mains[r.slot]||o.mains[r.slot].includes(r.main[0])));
+  const pool=DB.runes.filter(r=>runeSrcOk(r,u,o)&&(!o.only12||r.level>=12)&&(!restrictToSets||needSets.has(r.set)||r.set===INTANGIBLE)&&(!o.mains[r.slot]||o.mains[r.slot].includes(r.main[0])));
   const minIdx=o.mins.map((m,i)=>m!==null?i:-1).filter(i=>i>=0);
   const maxIdx=o.maxs.map((m,i)=>m!==null?i:-1).filter(i=>i>=0);
   // stats that matter for this search: weighted (or used by the goal) or limited by min/max
