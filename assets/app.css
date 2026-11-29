@@ -244,6 +244,13 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .mselpop .check{padding:3px 4px;border-radius:6px;white-space:nowrap;text-transform:none;letter-spacing:normal;font-size:13px;font-weight:400;color:var(--fg);cursor:pointer}
 .mselpop .check:hover{background:var(--sunk)}
 .mselact{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 4px 6px;border-bottom:1px solid var(--line);margin-bottom:4px}
-/* rune grade icon */
-.gradecell{line-height:0}
-.rgrade{display:inline-block;vertical-align:middle}
+/* slot + grade icon */
+.gradecell{white-space:nowrap}
+.slotg{display:inline-flex;align-items:center;gap:6px;--gc:var(--muted)}
+.slotg svg{flex:none}
+.slotg path{stroke-linejoin:round}
+.slotg .off{fill:var(--sunk);stroke:var(--line);stroke-width:.8}
+.slotg .on{fill:var(--gc);stroke:color-mix(in srgb,var(--gc) 60%,#000);stroke-width:.9}
+.slotg .n{font-variant-numeric:tabular-nums;font-weight:600;font-size:13px;color:var(--muted)}
+.slotg.g1{--gc:#9a978f}.slotg.g2{--gc:#3fae4f}.slotg.g3{--gc:#21a3ad}.slotg.g4{--gc:#b14be0}.slotg.g5{--gc:#f08a1e}
+.slotg.g0 .on{fill:none;stroke:var(--muted);stroke-dasharray:1.5 1}
