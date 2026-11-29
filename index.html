@@ -33,7 +33,7 @@
   <section class="view" id="v-overview">
     <div class="drop" id="drop">
       <p><strong>Drop your Summoners War export here</strong> or use “Load JSON” at the top. The file is read only in your browser and never uploaded. Login tokens, session keys, device data, friend and guild lists are discarded right away.</p>
-      <p class="note">So your box is still there after a reload, the cleaned data (name, level, monsters, runes, artifacts) is kept in this browser’s local storage on your device only. “Clear data” removes it.</p>
+      <p class="note">So your box is still there after a reload, the cleaned data (name, level, monsters, runes, artifacts, relics) is kept in this browser’s local storage on your device only. “Clear data” removes it.</p>
       <button class="btn" id="demoBtn" type="button">Load demo account</button>
       <button class="btn" id="forgetBtn" type="button">Clear data</button>
     </div>
@@ -67,7 +67,7 @@
 
   <!-- MONSTERS -->
   <section class="view" id="v-monsters" hidden>
-    <div><h2>Monsters</h2><p class="lede">Stats with current runes, set bonuses and artifact main stats, without tower and leader bonuses. Click a monster to see its portrait, skills and leader skill.</p></div>
+    <div><h2>Monsters</h2><p class="lede">Stats with current runes, set bonuses, artifact main stats and relic, without tower and leader bonuses. Click a monster to see its portrait, skills and leader skill.</p></div>
     <div class="filters panel">
       <div class="field"><label for="mSearch">Search</label><input id="mSearch" type="search" placeholder="Name"></div>
       <div class="field"><label for="mStars">Stars</label><select id="mStars"><option value="">All</option><option value="6">6★</option><option value="5">5★</option><option value="4">≤4★</option></select></div>
@@ -174,6 +174,7 @@
           <div class="artrows">
             <div class="slotrow"><span class="lbl">Element</span><div class="chips seg" data-art="E"><button type="button" class="chip" data-v="any" aria-pressed="true">Any</button><button type="button" class="chip" data-v="atk" aria-pressed="false">ATK</button><button type="button" class="chip" data-v="hp" aria-pressed="false">HP</button><button type="button" class="chip" data-v="def" aria-pressed="false">DEF</button></div></div>
             <div class="slotrow"><span class="lbl">Archetype</span><div class="chips seg" data-art="A"><button type="button" class="chip" data-v="any" aria-pressed="true">Any</button><button type="button" class="chip" data-v="atk" aria-pressed="false">ATK</button><button type="button" class="chip" data-v="hp" aria-pressed="false">HP</button><button type="button" class="chip" data-v="def" aria-pressed="false">DEF</button></div></div>
+            <div class="slotrow"><span class="lbl">Relic</span><div class="chips seg" data-art="R"><button type="button" class="chip" data-v="none" aria-pressed="false">None</button><button type="button" class="chip" data-v="any" aria-pressed="true">Any</button><button type="button" class="chip" data-v="atk" aria-pressed="false">ATK</button><button type="button" class="chip" data-v="hp" aria-pressed="false">HP</button><button type="button" class="chip" data-v="def" aria-pressed="false">DEF</button></div></div>
           </div>
           <p class="note" id="artNote"></p>
         </div>
