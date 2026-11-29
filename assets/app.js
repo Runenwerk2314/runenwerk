@@ -46,7 +46,7 @@ function normRune(r, unitId){
   if(innate) ratio += innate[1]/SUBMAX6[innate[0]];
   const eff = ratio/2.8*100;
   const open = Math.max(Math.ceil((12-r.upgrade_curr)/3),0);
-  return {id:r.rune_id, slot:r.slot_no, set:r.set_id, stars, ancient:r.class>10, grade:(r.extra||r.rank)%10, level:r.upgrade_curr,
+  return {id:r.rune_id, slot:r.slot_no, set:r.set_id, stars, ancient:r.class>10, grade:(r.extra||r.rank)%10, og:1, level:r.upgrade_curr,
     main, innate, subs, unit:unitId||0, eff, effMax: eff + open*0.2/2.8*100};
 }
 // only what the optimizer needs: kind (1 element, 2 archetype), element / archetype (98 = any), main stat, substats, owner
@@ -279,7 +279,7 @@ function renderRunes(reset){
     const val=new Map(L.map(r=>[r, k==="grind"?gp(r):runeSortVal(r,k,pre)]));
     L.sort((a,b)=>{ const x=val.get(a), y=val.get(b); if(x==null||y==null) return (x==null)-(y==null); return dir*(x-y); }); }
   renderRuneSort();
-  document.getElementById("runeCount").textContent = L.length+" runes";
+  document.getElementById("runeCount").textContent = L.length+" runes"+(DB.staleGrade?" · load your JSON again to see grades":"");
   const rows=L.slice(0,runeShown).map(r=>`<tr><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="gradecell">${gradeIcon(r)}</td><td class="num">${r.slot}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${esc(mainTxt(r))}</td><td>${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td class="num">${pct(gp(r))}</td><td>${r.unit&&unitById.get(r.unit)?tinyPortrait(unitById.get(r.unit)):""}${esc(runeLoc(r))}</td></tr>`).join("");
   document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th>Grade</th><th class="num">Slot</th><th>Level</th><th>Main stat</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th class="num" title="${mine?"Max % plus the best grinds from the grindstones you own":"Max % plus a max Legend grind on every grindable substat"}">Grind %</th><th>Location</th></tr></thead><tbody>${rows||`<tr><td colspan="10" class="empty">No runes match these filters.</td></tr>`}</tbody>`;
   document.getElementById("moreRunes").hidden = L.length<=runeShown;
@@ -293,7 +293,7 @@ document.getElementById("fSet").addEventListener("click",e=>{ const b=e.target.c
 document.addEventListener("click",e=>{ const d=document.getElementById("fSetBox"); if(d.open&&!d.contains(e.target)) d.open=false; });
 // grade = original quality of the rune (export "extra"), shown as a rune stone tinted by grade
 const GRADE=[null,["Normal",""],["Magic",""],["Rare","rare"],["Hero","hero"],["Legend","legend"]];
-function gradeIcon(r){ const g=GRADE[r.grade]||GRADE[1]; return g[1]?`<img class="rgrade" src="assets/img/grade-${g[1]}.png" width="28" height="28" alt="${g[0]}" title="${g[0]}">`:`<span class="note">${g[0]}</span>`; }
+function gradeIcon(r){ if(!r.grade) return `<span class="note" title="Load your JSON again to see the original grade">?</span>`; const g=GRADE[r.grade]||GRADE[1]; return g[1]?`<img class="rgrade" src="assets/img/grade-${g[1]}.png" width="28" height="28" alt="${g[0]}" title="${g[0]}">`:`<span class="note">${g[0]}</span>`; }
 
 // rune sort chips: substat keys are stat IDs; the value is the substat (with grind unless "before grind") plus the innate stat of the same type
 const RUNE_SORT=[[1,"HP"],[2,"HP%"],[3,"ATK"],[4,"ATK%"],[5,"DEF"],[6,"DEF%"],[8,"SPD"],[9,"CRI Rate"],[10,"CRI Dmg"],[11,"RES"],[12,"ACC"],["eff","Eff."],["effMax","Max"],["grind","Grind"],["lvl","Level"]];
@@ -900,6 +900,8 @@ async function loadGameData(){
 (async function(){
   await loadGameData();
   let saved=null; try{ const s=localStorage.getItem("runenwerk.data"); if(s) saved=JSON.parse(s); }catch(e){}
+  // data saved before original grades were read: grade there is the current substat count, so don't show it
+  if(saved && saved.runes && saved.runes.some(r=>!r.og)){ for(const r of saved.runes) if(!r.og) r.grade=0; saved.staleGrade=true; }
   setData(saved && saved.runes ? saved : makeDemo(), false);
   const t=location.hash.slice(1); if(TABS.includes(t)) showTab(t);
 })();
