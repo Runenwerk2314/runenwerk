@@ -280,8 +280,8 @@ function renderRunes(reset){
     L.sort((a,b)=>{ const x=val.get(a), y=val.get(b); if(x==null||y==null) return (x==null)-(y==null); return dir*(x-y); }); }
   renderRuneSort();
   document.getElementById("runeCount").textContent = L.length+" runes"+(DB.staleGrade?" · load your JSON again to see grades":"");
-  const rows=L.slice(0,runeShown).map(r=>`<tr><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="gradecell">${gradeIcon(r)}</td><td class="num">${r.slot}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${esc(mainTxt(r))}</td><td>${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td class="num">${pct(gp(r))}</td><td>${r.unit&&unitById.get(r.unit)?tinyPortrait(unitById.get(r.unit)):""}${esc(runeLoc(r))}</td></tr>`).join("");
-  document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th>Grade</th><th class="num">Slot</th><th>Level</th><th>Main stat</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th class="num" title="${mine?"Max % plus the best grinds from the grindstones you own":"Max % plus a max Legend grind on every grindable substat"}">Grind %</th><th>Location</th></tr></thead><tbody>${rows||`<tr><td colspan="10" class="empty">No runes match these filters.</td></tr>`}</tbody>`;
+  const rows=L.slice(0,runeShown).map(r=>`<tr><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="gradecell">${gradeIcon(r)}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${esc(mainTxt(r))}</td><td>${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td class="num">${pct(gp(r))}</td><td>${r.unit&&unitById.get(r.unit)?tinyPortrait(unitById.get(r.unit)):""}${esc(runeLoc(r))}</td></tr>`).join("");
+  document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th title="Slot (direction like in game) and original grade (colour)">Slot</th><th>Level</th><th>Main stat</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th class="num" title="${mine?"Max % plus the best grinds from the grindstones you own":"Max % plus a max Legend grind on every grindable substat"}">Grind %</th><th>Location</th></tr></thead><tbody>${rows||`<tr><td colspan="9" class="empty">No runes match these filters.</td></tr>`}</tbody>`;
   document.getElementById("moreRunes").hidden = L.length<=runeShown;
 }
 
@@ -291,9 +291,11 @@ function updSetSum(){ const v=[...document.querySelectorAll("#fSet input:checked
 document.getElementById("fSet").addEventListener("change",()=>{ updSetSum(); renderRunes(true); });
 document.getElementById("fSet").addEventListener("click",e=>{ const b=e.target.closest("[data-all]"); if(!b) return; document.querySelectorAll("#fSet input").forEach(i=>i.checked=false); updSetSum(); renderRunes(true); });
 document.addEventListener("click",e=>{ const d=document.getElementById("fSetBox"); if(d.open&&!d.contains(e.target)) d.open=false; });
-// grade = original quality of the rune (export "extra"), shown as a rune stone tinted by grade
-const GRADE=[null,["Normal",""],["Magic",""],["Rare","rare"],["Hero","hero"],["Legend","legend"]];
-function gradeIcon(r){ if(!r.grade) return `<span class="note" title="Load your JSON again to see the original grade">?</span>`; const g=GRADE[r.grade]||GRADE[1]; return g[1]?`<img class="rgrade" src="assets/img/grade-${g[1]}.png" width="28" height="28" alt="${g[0]}" title="${g[0]}">`:`<span class="note">${g[0]}</span>`; }
+// slot + original grade (export "extra") in one icon: the slot's diamond in the in-game star (1 top, then clockwise), coloured by grade
+const GRADE=[null,["Normal","g1"],["Magic","g2"],["Rare","g3"],["Hero","g4"],["Legend","g5"]];
+const SLOT_D=["M0.00 -11.80L3.38 -6.36L0.00 -1.60L-3.38 -6.36Z", "M10.22 -5.90L7.20 -0.25L1.39 -0.80L3.82 -6.11Z", "M10.22 5.90L3.82 6.11L1.39 0.80L7.20 0.25Z", "M0.00 11.80L-3.38 6.36L0.00 1.60L3.38 6.36Z", "M-10.22 5.90L-7.20 0.25L-1.39 0.80L-3.82 6.11Z", "M-10.22 -5.90L-3.82 -6.11L-1.39 -0.80L-7.20 -0.25Z"];
+function gradeIcon(r){ const g=r.grade?(GRADE[r.grade]||GRADE[1]):["grade unknown, load your JSON again","g0"], t=`Slot ${r.slot} · ${g[0]}`;
+  return `<span class="slotg ${g[1]}" title="${t}" role="img" aria-label="${t}"><svg viewBox="-12.5 -12.5 25 25" width="34" height="34" aria-hidden="true">${SLOT_D.map((d,i)=>`<path d="${d}" class="${i===r.slot-1?"on":"off"}"/>`).join("")}</svg><span class="n">${r.slot}</span></span>`; }
 
 // rune sort chips: substat keys are stat IDs; the value is the substat (with grind unless "before grind") plus the innate stat of the same type
 const RUNE_SORT=[[1,"HP"],[2,"HP%"],[3,"ATK"],[4,"ATK%"],[5,"DEF"],[6,"DEF%"],[8,"SPD"],[9,"CRI Rate"],[10,"CRI Dmg"],[11,"RES"],[12,"ACC"],["eff","Eff."],["effMax","Max"],["grind","Grind"],["lvl","Level"]];
