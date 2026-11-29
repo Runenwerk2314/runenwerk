@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+*.log
+# eigene Exporter-Dateien nie committen
+*-[0-9]*.json
+!data/*.json
