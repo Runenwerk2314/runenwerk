@@ -792,7 +792,7 @@ function runOptimizer(ev){
     prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
     const secs=((performance.now()-t0)/1000).toFixed(1);
     status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${proven?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(v)} checked in full, the rest ruled out by math)${simNote}` : (empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-    lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); renderResults(top); stopWorkers();
+    lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; lastRunOpts={useLocked:!!o.useLocked}; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); resultSession=null; resultLockSig=lockSig(selUnit.id); renderResults(top); stopWorkers();
   }
   const msg={base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, maxs:o.maxs, w:o.weights, norm, wEff:o.wEff, topK, INT:INTANGIBLE,
     goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null, art:{E:art.E, A:art.A, R:art.R, addK:ADD_K}, parts:W, timeLimit:o.depth===0?60000:25000};
@@ -801,7 +801,7 @@ function runOptimizer(ev){
 let workers=[];
 function stopWorkers(){ for(const x of workers) x.terminate(); workers=[]; }
 function bigNum(x){ if(x<1e4) return fmt(x); const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1e3,"thousand"]]; for(const [d,n] of u) if(x>=d) return (x/d).toFixed(x/d<10?1:0)+" "+n; return fmt(x); }
-let lastTop=null, lastGoal="lin", lastArtOpt=false, resSort={key:null, dir:0};
+let lastRunOpts=null, lastTop=null, lastGoal="lin", lastArtOpt=false, resSort={key:null, dir:0};
 // builds start collapsed (head, stats, damage line); a click opens one, "show all details" opens all
 const openBuilds=new Set();
 const allDetails=()=>{ try{ return localStorage.getItem("runenwerk.allDetails")==="1"; }catch(e){ return false; } };
@@ -859,7 +859,8 @@ function renderResults(top){
   // pinned builds go first (in the order they were pinned), keeping their rank number
   const pins=[...pinned]; list.sort((x,y)=>{ const a=pins.indexOf(x.i), c=pins.indexOf(y.i); return (a<0?1e9:a)-(c<0?1e9:c); });
   renderSortBar();
-  document.getElementById("results").innerHTML = list.map(({b,i})=>buildHtml(b,i,u,cur,g,curAp,false)).join("");
+  const stale=!o_useLockedAtRun()&&lockSig(u.id)!==resultLockSig?`<p class="note lockchg">Locks changed after this search. Run the optimizer again so it uses the freed runes and artifacts (and skips newly locked ones).</p>`:"";
+  document.getElementById("results").innerHTML = stale+list.map(({b,i})=>buildHtml(b,i,u,cur,g,curAp,false)).join("");
 }
 /* ---------- locked runes, saved builds, pins (kept in this browser) ---------- */
 const ICON_PIN='<path d="M14.5 3.5l6 6-2.2.8-3.4 3.4.4 4.3-1.8 1.8-3.8-3.8L5 20.7 3.3 19l4.7-4.7L4.2 10.5 6 8.7l4.3.4 3.4-3.4z"/>';
@@ -893,13 +894,34 @@ function renderSavedStrip(){
   el.hidden=!ids.length;
   el.innerHTML = ids.length ? `<span class="lbl">Saved builds</span><div class="savedpics">${ids.map(id=>{ const u=unitById.get(id); return `<span class="savedwrap"><button type="button" class="savedpic${viewSaved===id?" on":""}" data-unit="${id}" title="Show the saved build of ${esc(u.name)}" aria-label="Saved build: ${esc(u.name)}">${tinyPortrait(u)}</button><button type="button" class="savedx" data-del="${id}" title="Delete the saved build of ${esc(u.name)} and unlock its runes and artifacts" aria-label="Delete saved build: ${esc(u.name)}">×</button></span>`; }).join("")}</div>` : "";
 }
+// the running result list survives a look at a saved build: stash it, and "Back to results" restores it
+let resultSession=null, resultLockSig="";
+// locks that matter for a search of unit uid: everything locked for other monsters
+const lockSig = uid => Object.entries(LOCKS).filter(([,o])=>+o!==uid).map(([k])=>k).sort().join()+"|"+Object.entries(ALOCKS).filter(([,o])=>+o!==uid).map(([k])=>k).sort().join();
+function stashResults(){
+  if(!lastTop||!selUnit||viewSaved) return;
+  resultSession={unit:selUnit.id, top:lastTop, goal:lastGoal, artOpt:lastArtOpt, sort:{...resSort}, lockSig:resultLockSig, runOpts:lastRunOpts, pins:[...pinned], open:[...openBuilds], skill:document.getElementById("oSkill").value, y:window.scrollY};
+}
+const o_useLockedAtRun=()=>!!(lastRunOpts&&lastRunOpts.useLocked);
+function backToResults(){
+  const r=resultSession; if(!r||!unitById.has(r.unit)) return;
+  viewSaved=0;
+  if(!selUnit||selUnit.id!==r.unit) selectUnit(r.unit);
+  document.getElementById("oSkill").value=r.skill;
+  lastTop=r.top; lastGoal=r.goal; lastArtOpt=r.artOpt; resSort={...r.sort}; resultLockSig=r.lockSig; lastRunOpts=r.runOpts;
+  pinned.clear(); r.pins.forEach(i=>pinned.add(i)); openBuilds.clear(); r.open.forEach(i=>openBuilds.add(i));
+  resultSession=null;
+  selectUnit(r.unit); renderResults(lastTop); renderSavedStrip();
+  window.scrollTo(0, r.y);
+}
 function showSaved(id){
   const s=SAVED[id], u=unitById.get(+id); if(!s||!u) return;
+  stashResults();
   if(!selUnit||selUnit.id!==u.id) selectUnit(u.id);
   viewSaved=u.id;
   const cur=statsOf(u,u.runes,towersVal()), g=selSkill(), curAp=withRel(artsAp(equippedIds(u),g),cur);
   document.getElementById("resSort").hidden=true;
-  document.getElementById("results").innerHTML = `<p class="note">Saved ${new Date(s.at).toLocaleDateString("en-US",{month:"short",day:"numeric"})} · stats as calculated when saved.${lastTop?` <button type="button" class="linkbtn" id="backToResults">Back to the results</button>`:""}</p>`+buildHtml(s.b,0,u,cur,g,curAp,true);
+  document.getElementById("results").innerHTML = `<p class="note">Saved ${new Date(s.at).toLocaleDateString("en-US",{month:"short",day:"numeric"})} · stats as calculated when saved.</p>${resultSession?`<div class="backbar"><button type="button" class="btn" id="backToResults">← Back to results</button><span class="note">${esc((unitById.get(resultSession.unit)||{}).name||"")} · ${resultSession.top.length} builds, pins and open builds are kept</span></div>`:""}`+buildHtml(s.b,0,u,cur,g,curAp,true);
   renderSavedStrip();
   document.getElementById("results").scrollIntoView({block:"nearest"});
 }
@@ -932,7 +954,7 @@ document.getElementById("results").addEventListener("click",e=>{
   }
   renderResults(lastTop);
 });
-document.getElementById("results").addEventListener("click",e=>{ if(e.target.id==="backToResults"&&lastTop) { renderResults(lastTop); renderSavedStrip(); } });
+document.getElementById("results").addEventListener("click",e=>{ if(e.target.closest("#backToResults")) backToResults(); });
 document.getElementById("optForm").addEventListener("click",e=>{ if(e.target.id!=="oUnlockAll") return; LOCKS={}; ALOCKS={}; saveLocks(); if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop); });
 document.getElementById("resSort").addEventListener("click",e=>{
   const c=e.target.closest(".sortchip"); if(!c||!lastTop) return;
