@@ -292,17 +292,72 @@ function movePick(d){
   renderUnitList();
   const el=document.querySelector("#oResults .mcard.active"); if(el) el.scrollIntoView({block:"nearest"});
 }
+/* stat caps and damage model (swcalc.cz game mechanics) */
+const CAP_IDX=[4,6,7], CAP=100;
+const capV = v => v.map((x,i)=>CAP_IDX.includes(i)?Math.min(x,CAP):x);
 function statCells(v, ref){
-  return VL.map((l,i)=>{ const d=ref?v[i]-ref[i]:0, ds=ref&&Math.round(d)!==0?`<span class="${d>0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:"";
-    return `<div class="stat"><b>${l}</b>${fmt(v[i])}${i>=4?"%":""}${ds}</div>`; }).join("");
+  const cv=capV(v), cr=ref?capV(ref):null;
+  return VL.map((l,i)=>{ const d=cr?cv[i]-cr[i]:0, ds=cr&&Math.round(d)!==0?`<span class="${d>0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:"";
+    const capped=CAP_IDX.includes(i)&&v[i]>=CAP, over=v[i]-CAP;
+    const val=capped?`<span class="capped" title="${over>0.5?`${fmt(v[i])}% total, ${fmt(over)}% over the 100% cap`:"At the 100% cap"}">${fmt(CAP)}%</span>`:`${fmt(v[i])}${i>=4?"%":""}`;
+    return `<div class="stat"><b>${l}</b>${val}${ds}</div>`; }).join("");
+}
+// skill multiplier formula from SWARFARM -> expression in a (ATK), d (DEF), h (MAX HP), s (SPD)
+const MULT_VARS={"{ATK}":"a","{DEF}":"d","{MAX HP}":"h","{SPD}":"s","{Current HP}":"h","{Current HP %}":"1","{Target Current HP %}":"1","{Living Ally %}":"1","{Target MAX HP}":"0"};
+function compileMult(sk){
+  if(!sk||!sk.multiplier||sk.passive) return null;
+  let f=sk.multiplier.replace(/[\r\n]/g," ").trim();
+  const fixed=/\(Fixed\)/i.test(f); f=f.replace(/\(Fixed\)/ig,"");
+  let partial=false;
+  f=f.replace(/\{[^}]*\}/g,t=>{ if(t in MULT_VARS){ if(t.startsWith("{Target MAX")) partial=true; return "("+MULT_VARS[t]+")"; } return "§"; });
+  if(f.includes("§")||!/^[0-9.+\-*\/() adhs]+$/.test(f)||/[adhs]\s*[0-9.(adhs]|[0-9.)]\s*[adhs]/.test(f)) return null;
+  try{ const fn=new Function("a","d","h","s","return "+f); const t=fn(1000,500,10000,100); if(!isFinite(t)||t<=0) return null; return {expr:f, fn, fixed, partial}; }catch{ return null; }
+}
+function skillUpDmg(sk, lv){
+  const n=(lv==null?sk.maxLevel:lv)-1; let s=0;
+  for(const t of (sk.levels||[]).slice(0,Math.max(0,n))){ const m=/Damage\s*\+\s*(\d+)%/i.exec(t); if(m) s+=+m[1]; }
+  return s/100;
+}
+function unitSkillList(u){
+  const m=MONSTERS.get(u.master);
+  let skills=(u.skills||[]).map(([cid,lv])=>({s:SKILLS_BY_C2U.get(cid), lv}));
+  if(!skills.some(x=>x.s) && m) skills=m.skills.map(sid=>({s:SKILLS_BY_ID.get(sid), lv:null}));
+  return skills.filter(x=>x.s).sort((a,b)=>a.s.slot-b.s.slot);
+}
+function dmgSkills(u){
+  return unitSkillList(u).map(({s,lv})=>{ const c=compileMult(s); return c?{...c, sk:s, hits:Math.max(1,s.hits||1), su:skillUpDmg(s,lv)}:null; }).filter(Boolean);
+}
+const DEF_K=(def)=>1142+3.572*def;   // inverse of the defense factor 1000/(1142+3.572*DEF), times 1000
+function metricsOf(v, g){
+  const ehp=v[0]*DEF_K(v[2])/1000, ehpb=v[0]*DEF_K(v[2]*0.3)/1000;
+  if(!g) return {ehp, ehpb, dmg:null, avg:null};
+  const m=g.fn(v[1],v[2],v[0],v[3])*g.hits, cr=Math.min(v[4],CAP)/100;
+  return {ehp, ehpb, dmg: g.fixed?m:m*(1+g.su+v[5]/100), avg: g.fixed?m:m*(1+g.su+cr*v[5]/100)};
+}
+let curSkills=[];
+const selSkill=()=>curSkills[+document.getElementById("oSkill").value]||null;
+function metricLine(v, ref){
+  const g=selSkill(), a=metricsOf(v,g), b=ref?metricsOf(ref,g):null;
+  const cell=(label,key,title)=>{ const x=a[key]; if(x==null) return `<div class="stat metric"><b>${label}</b>–</div>`;
+    const d=b&&b[key]!=null?x-b[key]:0, ds=b&&Math.round(d)!==0?`<span class="${d>0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:"";
+    return `<div class="stat metric" title="${esc(title)}"><b>${label}</b>${fmt(x)}${ds}</div>`; };
+  const sn=g?`S${g.sk.slot}`:"";
+  return `<div class="statline metrics">${cell("DMG "+sn,"dmg",g?`${g.sk.name}: damage on a crit hit, before enemy DEF${g.partial?" (part based on target HP not counted)":""}`:"")}${cell("Avg DMG "+sn,"avg",g?`${g.sk.name}: average damage with your CRI Rate (max 100%), before enemy DEF`:"")}${cell("E.HP","ehp","Effective HP: HP × (1142 + 3.572 × DEF) / 1000")}${cell("E.HP DEF break","ehpb","Effective HP while you have Defense Break (−70% DEF)")}</div>`;
 }
 function towersVal(){ const o={}; for(const k of ["hp","atk","def","spd","cd"]) o[k]=+document.getElementById("t_"+k).value||0; return o; }
 function selectUnit(id){
+  const changed=!selUnit||selUnit.id!==+id;
   selUnit=unitById.get(+id); if(!selUnit) return;
   const u=selUnit, s=statsOf(u,u.runes,towersVal());
-  document.getElementById("curBuild").innerHTML = `<div class="buildhead">${unitPortrait(u,"big")}<div class="bhtxt"><strong style="font:700 22px var(--f-display)">${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><button type="button" class="btn" id="oChange">Change monster</button></div><div class="statline">${statCells(s)}</div>`;
+  if(changed){
+    curSkills=dmgSkills(u);
+    let best=0, bv=-1; curSkills.forEach((g,i)=>{ const x=metricsOf(s,g).dmg; if(x>bv){bv=x;best=i;} });
+    document.getElementById("oSkill").innerHTML = curSkills.length ? curSkills.map((g,i)=>`<option value="${i}" ${i===best?"selected":""}>S${g.sk.slot} · ${esc(g.sk.name)}${g.hits>1?` (${g.hits} hits)`:""}</option>`).join("") : `<option value="">No damage formula for this monster</option>`;
+    lastTop=null;
+  }
+  document.getElementById("curBuild").innerHTML = `<div class="buildhead">${unitPortrait(u,"big")}<div class="bhtxt"><strong style="font:700 22px var(--f-display)">${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><button type="button" class="btn" id="oChange">Change monster</button></div><div class="statline">${statCells(s)}</div>${metricLine(s)}`;
   document.getElementById("oChange").onclick=()=>{ const i=document.getElementById("oSearch"); i.focus(); openPicker(); document.getElementById("mPick").scrollIntoView({block:"nearest"}); };
-  document.getElementById("results").innerHTML = "";
+  if(changed) document.getElementById("results").innerHTML = ""; else if(lastTop) renderResults(lastTop);
 }
 function readOptions(){
   const num=id=>{const v=document.getElementById(id).value; return v===""?null:+v;};
@@ -310,7 +365,7 @@ function readOptions(){
   const mains={}; document.querySelectorAll(".chips[data-slot]").forEach(el=>{ const on=[...el.querySelectorAll('[aria-pressed="true"]')].map(b=>+b.dataset.t); if(on.length) mains[el.dataset.slot]=on; });
   return { sets, noBroken:document.getElementById("oNoBroken").checked, mains,
     mins:VK.map(k=>num("min_"+k)), weights:VK.map(k=>+document.getElementById("w_"+k).value||0), wEff:+document.getElementById("w_eff").value||0,
-    others:document.getElementById("oOthers").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, towers:towersVal() };
+    others:document.getElementById("oOthers").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, towers:towersVal(), goal:document.getElementById("oGoal").value };
 }
 
 
@@ -319,6 +374,15 @@ function runOptimizer(ev){
   const o=readOptions(), u=selUnit;
   const base=Array.from(baseVec(u,o.towers));
   const norm=[u.base.hp*0.08, u.base.atk*0.08, u.base.def*0.08, 6, 6, 7, 8, 8];
+  const g=selSkill();
+  if(o.goal!=="lin"){
+    if((o.goal==="dmg"||o.goal==="avg") && !g){ document.getElementById("oStatus").textContent="This monster has no skill with a damage formula. Pick another goal."; return; }
+    // candidate pools: rank runes by how much one max roll of each stat raises the goal at the current build
+    const v0=statsOf(u,u.runes,o.towers); v0[4]=Math.min(v0[4],80);
+    const f=v=>{ const m=metricsOf(v,g); return o.goal==="dmg"?m.dmg:o.goal==="avg"?m.avg:o.goal==="ehp"?m.ehp:m.ehpb; };
+    const f0=f(v0)||1; o.weights=VK.map((_,k)=>{ const v=v0.slice(); v[k]+=norm[k]; return Math.max(0,(f(v)-f0)/f0*10); });
+    o.wEff=0;
+  }
   // candidate pool
   const needSets=new Set(o.sets);
   let fill=0; for(const s of o.sets) fill+=SETS[s][1];
@@ -351,18 +415,20 @@ function runOptimizer(ev){
       prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
       const secs=((performance.now()-t0)/1000).toFixed(1);
       status.textContent = d.top.length ? `${d.top.length} builds found · ${fmt(d.visited)} fully checked · ${secs}s` : (d.empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-      renderResults(d.top, base); worker.terminate(); worker=null;
+      lastTop=d.top; lastGoal=o.goal; renderResults(d.top); worker.terminate(); worker=null;
     }
   };
-  worker.postMessage({base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, w:o.weights, norm, wEff:o.wEff, topK:20, INT:INTANGIBLE});
+  worker.postMessage({base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, w:o.weights, norm, wEff:o.wEff, topK:20, INT:INTANGIBLE,
+    goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null});
 }
-function renderResults(top, base){
+let lastTop=null, lastGoal="lin";
+function renderResults(top){
   const u=selUnit, cur=statsOf(u,u.runes,towersVal());
   document.getElementById("results").innerHTML = top.map((b,i)=>{
     const rs=b.ids.map(id=>runeById.get(id)).sort((a,c)=>a.slot-c.slot);
     const moved=rs.filter(r=>r.unit!==u.id).length;
-    return `<article class="build${i===0?" best":""}"><div class="buildhead"><span class="rank">#${i+1}</span><span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · score ${b.sc.toFixed(1)} · ${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}</span></div>
-      <div class="statline">${statCells(b.v,cur)}</div>
+    return `<article class="build${i===0?" best":""}"><div class="buildhead"><span class="rank">#${i+1}</span><span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · ${lastGoal==="lin"?`score ${b.sc.toFixed(1)} · `:""}${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}</span></div>
+      <div class="statline">${statCells(b.v,cur)}</div>${metricLine(b.v,cur)}
       <div class="runelist">${rs.map(r=>`<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%</span></div>`).join("")}</div></article>`;
   }).join("");
 }
@@ -417,6 +483,8 @@ document.getElementById("monTable").addEventListener("keydown",e=>{ const tr=e.t
   document.addEventListener("pointerdown",e=>{ if(!e.target.closest("#mPick")) closePicker(); });
   input.addEventListener("blur",()=>setTimeout(()=>{ if(!document.getElementById("mPick").contains(document.activeElement)) closePicker(); },150));
 }
+document.getElementById("oGoal").addEventListener("change",e=>{ document.getElementById("fWeights").hidden = e.target.value!=="lin"; });
+document.getElementById("oSkill").addEventListener("change",()=>selUnit&&selectUnit(selUnit.id));
 document.getElementById("oPreset").addEventListener("change",e=>{ const p=PRESETS[e.target.value]; if(p) for(const k of [...VK,"eff"]) document.getElementById("w_"+k).value=p[k]; });
 document.getElementById("oWeights").addEventListener("input",()=>{ document.getElementById("oPreset").value="custom"; });
 document.getElementById("oTowers").addEventListener("input",()=>selUnit&&selectUnit(selUnit.id));
@@ -455,9 +523,7 @@ function showMonster(id){
   const u=unitById.get(id); if(!u) return;
   const m=MONSTERS.get(u.master);
   // skills: from the export ([com2us skill id, level]); fall back to the SWARFARM list
-  let skills = (u.skills||[]).map(([cid,lv])=>({s:SKILLS_BY_C2U.get(cid), lv}));
-  if(!skills.some(x=>x.s) && m) skills = m.skills.map(sid=>({s:SKILLS_BY_ID.get(sid), lv:null}));
-  skills = skills.filter(x=>x.s).sort((a,b)=>a.s.slot-b.s.slot);
+  const skills = unitSkillList(u);
   const s=statsOf(u,u.runes), base=baseVec(u);
   const ls=m?leaderText(m.leader):null;
   const box=document.getElementById("monBody");

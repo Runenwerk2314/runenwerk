@@ -104,6 +104,18 @@
     <div class="opt">
       <form class="panel optform" id="optForm">
         <fieldset>
+          <legend>Goal</legend>
+          <div class="field"><label for="oGoal">Optimize for</label><select id="oGoal">
+            <option value="lin">Weighted stats (see Weights)</option>
+            <option value="dmg">Max damage (crit hit)</option>
+            <option value="avg">Max average damage (with CRI Rate)</option>
+            <option value="ehp">Max effective HP</option>
+            <option value="ehpb">Max effective HP vs DEF break</option>
+          </select></div>
+          <div class="field"><label for="oSkill">Damage skill</label><select id="oSkill"></select></div>
+          <p class="note">CRI Rate, RES and ACC count only up to 100%, the in-game cap.</p>
+        </fieldset>
+        <fieldset>
           <legend>Sets</legend>
           <div class="slotrow"><span class="lbl">Set A</span><select id="oSet1"></select></div>
           <div class="slotrow"><span class="lbl">Set B</span><select id="oSet2"></select></div>
@@ -121,7 +133,7 @@
           <legend>Minimum stats</legend>
           <div class="statgrid" id="oMins"></div>
         </fieldset>
-        <fieldset>
+        <fieldset id="fWeights">
           <legend>Weights</legend>
           <div class="field"><label for="oPreset">Preset</label><select id="oPreset">
             <option value="dmg">Damage (ATK, CRI Dmg, CRI Rate)</option>
