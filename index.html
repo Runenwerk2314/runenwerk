@@ -21,6 +21,7 @@
       <button role="tab" data-tab="optimizer" aria-selected="false">Optimizer</button>
     </nav>
     <div class="acct"><span id="acctName">–</span><span id="acctPill" class="pill">–</span>
+      <button class="btn" id="forgetTop" type="button" title="Remove your imported data from this browser" hidden>Clear data</button>
       <label class="btn primary" for="fileIn">Load JSON</label>
       <input id="fileIn" type="file" accept=".json,application/json" hidden>
     </div>
@@ -32,8 +33,9 @@
   <section class="view" id="v-overview">
     <div class="drop" id="drop">
       <p><strong>Drop your Summoners War export here</strong> or use “Load JSON” at the top. The file is read only in your browser and never uploaded. Login tokens, session keys, device data, friend and guild lists are discarded right away.</p>
+      <p class="note">So your box is still there after a reload, the cleaned data (name, level, monsters, runes) is kept in this browser’s local storage on your device only. “Clear data” removes it.</p>
       <button class="btn" id="demoBtn" type="button">Load demo account</button>
-      <button class="btn" id="forgetBtn" type="button">Clear saved data</button>
+      <button class="btn" id="forgetBtn" type="button">Clear data</button>
     </div>
     <div class="kpis" id="kpis"></div>
     <div class="grid2">
