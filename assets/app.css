@@ -199,3 +199,7 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .mpic .melem{position:absolute;top:-7px;right:-7px;width:22px;height:22px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.4))}
 .mpic.big .melem{width:26px;height:26px}
 .elb1{border-color:var(--water)}.elb2{border-color:var(--fire)}.elb3{border-color:var(--wind)}.elb4{border-color:var(--light)}.elb5{border-color:var(--dark)}
+.capped{color:var(--bad);font-weight:600;cursor:help}
+.metrics{margin-top:6px}
+.metrics .stat{background:var(--accent-soft)}
+.statline.metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
