@@ -104,18 +104,6 @@
     <div class="opt">
       <form class="panel optform" id="optForm">
         <fieldset>
-          <legend>Goal</legend>
-          <div class="field"><label for="oGoal">Optimize for</label><select id="oGoal">
-            <option value="lin">Weighted stats (see Weights)</option>
-            <option value="dmg">Max damage (crit hit)</option>
-            <option value="avg">Max average damage (with CRI Rate)</option>
-            <option value="ehp">Max effective HP</option>
-            <option value="ehpb">Max effective HP vs DEF break</option>
-          </select></div>
-          <div class="field"><label for="oSkill">Damage skill</label><select id="oSkill"></select></div>
-          <p class="note">CRI Rate, RES and ACC count only up to 100%, the in-game cap.</p>
-        </fieldset>
-        <fieldset>
           <legend>Sets</legend>
           <div class="slotrow"><span class="lbl">Set A</span><select id="oSet1"></select></div>
           <div class="slotrow"><span class="lbl">Set B</span><select id="oSet2"></select></div>
@@ -152,6 +140,18 @@
           <label class="check"><input type="checkbox" id="oOnly12" checked> only runes +12 and up</label>
           <div class="field"><label for="oDepth">Search depth</label><select id="oDepth"><option value="25">Fast (25 per slot)</option><option value="45" selected>Normal (45 per slot)</option><option value="80">Thorough (80 per slot)</option></select></div>
           <details><summary class="note">Tower bonuses (optional, %)</summary><div class="statgrid" id="oTowers" style="margin-top:8px"></div></details>
+        </fieldset>
+        <fieldset>
+          <legend>Goal</legend>
+          <div class="field"><label for="oGoal">Optimize for</label><select id="oGoal">
+            <option value="lin">Weighted stats (see Weights)</option>
+            <option value="dmg">Max damage (crit hit)</option>
+            <option value="avg">Max average damage (with CRI Rate)</option>
+            <option value="ehp">Max effective HP</option>
+            <option value="ehpb">Max effective HP vs DEF break</option>
+          </select></div>
+          <div class="field"><label for="oSkill">Damage skill (optional)</label><select id="oSkill"></select></div>
+          <p class="note">Pick a skill to see its damage and to optimize for it. CRI Rate, RES and ACC count only up to 100%, the in-game cap.</p>
         </fieldset>
         <div style="display:grid;gap:8px">
           <button class="btn primary" id="oRun" type="submit">Optimize</button>
