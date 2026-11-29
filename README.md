@@ -5,6 +5,7 @@ Kostenloser Rune-Optimizer für **Summoners War: Sky Arena**. Lade die JSON-Date
 - **Übersicht**: Effizienz-Verteilung, Sets, Speed-Substats, beste Runen
 - **Runen**: alle Runen mit Effizienz und Max-Effizienz, filterbar
 - **Monster**: Endwerte mit Runen; ein Klick zeigt Bild, Leader Skill und Skills (inkl. deiner Skill-Stufen)
+- **Bestiary**: alle Monster durchsuchen, nach Element, Sternen, Typ, Erweckung, Quelle, Besitz, Buffs/Debuffs, Skill-Eigenschaften und Leader Skill filtern
 - **Optimizer**: beste 6 Runen je Monster nach Sets, Hauptwerten, Mindestwerten und Gewichtung
 
 Die Datei wird **nur im Browser** gelesen und nirgendwohin hochgeladen. Login-Token, Session-Keys, Gerätedaten, Freundes- und Gildenlisten werden beim Einlesen verworfen.
@@ -15,9 +16,10 @@ Die Datei wird **nur im Browser** gelesen und nirgendwohin hochgeladen. Login-To
 |---|---|
 | `index.html`, `assets/` | die Seite (reines HTML/CSS/JS, kein Build nötig) |
 | `assets/optimizer.worker.js` | Optimizer (Branch-and-Bound im Web Worker) |
-| `data/monsters.json`, `data/skills.json`, `data/meta.json` | Monster- und Skill-Daten von SWARFARM |
+| `assets/bestiary.js` | Bestiary-Reiter (Suche und Filter) |
+| `data/monsters.json`, `data/skills.json`, `data/effects.json`, `data/meta.json` | Monster-, Skill- und Effekt-Daten von SWARFARM |
 | `data/names-fallback.json` | Monsternamen als Rückfall, falls die SWARFARM-Daten fehlen |
-| `images/monsters/`, `images/skills/` | Icons aus dem SWARFARM-Projekt |
+| `images/monsters/`, `images/skills/`, `images/buffs/` | Icons aus dem SWARFARM-Projekt |
 | `scripts/sync-swarfarm.mjs` | holt Daten und fehlende Icons von SWARFARM |
 | `.github/workflows/sync-swarfarm.yml` | führt den Abgleich jeden Montag aus (oder per Hand unter *Actions*) |
 | `.github/workflows/pages.yml` | veröffentlicht die Seite auf GitHub Pages |

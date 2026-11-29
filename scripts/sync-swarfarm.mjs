@@ -64,6 +64,9 @@ function compactMonster(m) {
     image: m.image_filename || "",
     leader: ls ? { stat: ls.attribute, amount: ls.amount, area: ls.area, element: ls.element || null } : null,
     skills: m.skills || [],
+    sources: (m.source || []).map((x) => x.name),
+    farmable: (m.source || []).some((x) => x.farmable_source),
+    fusionFood: !!m.fusion_food,
     skillUps: m.skill_ups_to_max,
     base: { hp: m.max_lvl_hp, atk: m.max_lvl_attack, def: m.max_lvl_defense, spd: m.speed, cr: m.crit_rate, cd: m.crit_damage, res: m.resistance, acc: m.accuracy },
   };
@@ -86,6 +89,8 @@ function compactSkill(s) {
     scalesWith: s.scales_with || [],
     icon: s.icon_filename || "",
     effects: (s.effects || []).map((e) => e.effect && e.effect.name).filter(Boolean),
+    // [Effekt-ID, auf sich selbst, Flächeneffekt, Einzelziel]
+    fx: (s.effects || []).filter((e) => e.effect).map((e) => [e.effect.id, e.self_effect ? 1 : 0, e.aoe ? 1 : 0, e.single_target ? 1 : 0]),
   };
 }
 
@@ -143,9 +148,14 @@ async function main() {
   const MIN = Number(process.env.SYNC_MIN ?? 1000);
   if (monsters.length < MIN || skills.length < MIN) throw new Error("Zu wenige Datensätze – Abbruch, damit keine kaputten Daten gespeichert werden.");
 
+  console.log("Lade Skill-Effekte …");
+  const effects = (await getAll("skill-effects")).map((e) => ({ id: e.id, name: e.name, buff: !!e.is_buff, type: e.type, icon: e.icon_filename || "" }));
+  console.log(`  ${effects.length} Effekte`);
+  effects.sort((a, b) => a.id - b.id);
+
   monsters.sort((a, b) => a.id - b.id);
   skills.sort((a, b) => a.id - b.id);
-  const changed = (await writeJson("monsters.json", monsters)) | (await writeJson("skills.json", skills));
+  const changed = (await writeJson("monsters.json", monsters)) | (await writeJson("skills.json", skills)) | (await writeJson("effects.json", effects));
 
   if (WITH_IMAGES) {
     console.log("Lade Bilder …");
@@ -153,6 +163,7 @@ async function main() {
     const owned = monsters.filter((m) => m.obtainable || m.homunculus);
     const skillIds = new Set(owned.flatMap((m) => m.skills));
     await syncImages("monsters", [...new Set(owned.map((m) => m.image).filter(Boolean))]);
+    await syncImages("buffs", [...new Set(effects.map((e) => e.icon).filter(Boolean))]);
     await syncImages("skills", [...new Set(skills.filter((s) => skillIds.has(s.id)).map((s) => s.icon).filter(Boolean))]);
   }
   if (changed || !(await exists(join(ROOT, "data", "meta.json")))) await writeJson("meta.json", { source: "SWARFARM (swarfarm.com)", syncedAt: new Date().toISOString().slice(0, 10), monsters: monsters.length, skills: skills.length });

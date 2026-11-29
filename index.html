@@ -17,6 +17,7 @@
       <button role="tab" data-tab="overview" aria-selected="true">Übersicht</button>
       <button role="tab" data-tab="runes" aria-selected="false">Runen</button>
       <button role="tab" data-tab="monsters" aria-selected="false">Monster</button>
+      <button role="tab" data-tab="bestiary" aria-selected="false">Bestiary</button>
       <button role="tab" data-tab="optimizer" aria-selected="false">Optimizer</button>
     </nav>
     <div class="acct"><span id="acctName">–</span><span id="acctPill" class="pill">–</span>
@@ -71,6 +72,20 @@
       <label class="check"><input type="checkbox" id="mRuned" checked> nur beruned</label>
     </div>
     <div class="tablebox"><table id="monTable"></table></div>
+  </section>
+
+  <!-- BESTIARY -->
+  <section class="view" id="v-bestiary" hidden>
+    <div><h2>Bestiary</h2><p class="lede">Alle Monster aus den SWARFARM-Daten. Filter innerhalb einer Gruppe gelten als „oder“, zwischen Gruppen als „und“. Antippen zeigt Grundwerte, Leader Skill und Skills.</p></div>
+    <div class="panel bpanel">
+      <div class="brow">
+        <input id="bSearch" type="search" placeholder="Name oder Familie suchen" aria-label="Monster suchen">
+        <div class="chips seg" id="bMatch"><span class="lbl" style="align-self:center;margin-right:6px">Effekte</span><button type="button" class="chip" data-v="all" aria-pressed="true">alle müssen passen</button><button type="button" class="chip" data-v="any" aria-pressed="false">einer reicht</button></div>
+      </div>
+      <div id="bFilters"></div>
+    </div>
+    <div class="bsummary"><span id="bSummary"></span><button class="btn" type="button" id="bClear">Filter zurücksetzen</button></div>
+    <div id="bGrid"></div>
   </section>
 
   <!-- OPTIMIZER -->
@@ -149,5 +164,6 @@
 
 
 <script src="assets/app.js"></script>
+<script src="assets/bestiary.js"></script>
 </body>
 </html>
