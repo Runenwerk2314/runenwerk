@@ -5,6 +5,7 @@ let MONSTERS = new Map();     // com2us_id -> SWARFARM-Monster (data/monsters.js
 let SKILLS_BY_C2U = new Map(); // com2us Skill-ID -> Skill
 let SKILLS_BY_ID = new Map();  // SWARFARM Skill-ID -> Skill
 let META = null;
+let EFFECTS = [];             // SWARFARM Skill-Effekte (data/effects.json)
 const ELEM = {1:"Wasser",2:"Feuer",3:"Wind",4:"Licht",5:"Dunkel"};
 const ELEM_EN = {1:"Water",2:"Fire",3:"Wind",4:"Light",5:"Dark"};
 const STATN = {1:"HP",2:"HP%",3:"ATK",4:"ATK%",5:"DEF",6:"DEF%",8:"SPD",9:"KR%",10:"KS%",11:"RES%",12:"ACC%"};
@@ -168,7 +169,7 @@ function histogram(values, lo, hi, step, label){
 }
 
 /* ---------- views ---------- */
-function renderAll(){ renderOverview(); fillRuneFilters(); renderRunes(true); renderMonsters(); fillOptimizer(); }
+function renderAll(){ renderOverview(); fillRuneFilters(); renderRunes(true); renderMonsters(); fillOptimizer(); if(window.Bestiary) Bestiary.refreshOwned(); }
 
 function renderOverview(){
   const R=DB.runes, R12=R.filter(r=>r.level>=12);
@@ -321,13 +322,14 @@ function renderResults(top, base){
 }
 
 /* ---------- wiring ---------- */
+const TABS=["overview","runes","monsters","bestiary","optimizer"];
 function showTab(t){
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.tab===t)));
   document.querySelectorAll("section.view").forEach(s=>s.hidden = s.id!=="v-"+t);
   if(location.hash!=="#"+t) history.replaceState(null,"","#"+t);
 }
 document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
-window.addEventListener("hashchange",()=>{ const t=location.hash.slice(1); if(["overview","runes","monsters","optimizer"].includes(t)) showTab(t); });
+window.addEventListener("hashchange",()=>{ const t=location.hash.slice(1); if(TABS.includes(t)) showTab(t); });
 
 async function loadFile(file){
   try{
@@ -374,6 +376,21 @@ function imgTag(folder, file, alt, cls){
   if(!file) return "";
   return `<img class="${cls}" src="images/${folder}/${encodeURIComponent(file)}" alt="${esc(alt)}" loading="lazy" onerror="this.remove()">`;
 }
+function skillsBlock(skills){
+  return `<div><h3>Skills</h3>${skills.length ? `<div class="skills">${skills.map(({s:sk,lv})=>`
+      <div class="skill">
+        ${imgTag("skills",sk.icon,sk.name,"simg")}
+        <div style="min-width:0">
+          <div class="skhead"><strong>${esc(sk.name)}</strong>
+            <span class="note">Skill ${sk.slot}${sk.passive?" · passiv":""}${sk.cooltime?` · Abklingzeit ${sk.cooltime}`:""}${lv!=null?` · Stufe ${lv}/${sk.maxLevel}`:` · max. Stufe ${sk.maxLevel}`}</span></div>
+          <p>${esc(sk.description)}</p>
+          ${sk.multiplier?`<p class="note">Multiplikator: ${esc(sk.multiplier)}</p>`:""}
+          ${sk.levels.length?`<p class="note">Skill-Ups: ${sk.levels.map((t,i)=>`<span class="${lv!=null&&i<lv-1?"lvdone":""}">${esc(t)}</span>`).join(" · ")}</p>`:""}
+        </div>
+      </div>`).join("")}</div>`
+      : `<p class="note">${MONSTERS.size?"Für dieses Monster sind keine Skills hinterlegt.":"Skill-Daten werden beim ersten SWARFARM-Abgleich geladen."}</p>`}
+    </div>`;
+}
 function showMonster(id){
   const u=unitById.get(id); if(!u) return;
   const m=MONSTERS.get(u.master);
@@ -397,19 +414,7 @@ function showMonster(id){
       <div class="statline">${VL.map((l,i)=>`<div class="stat"><b>${l}</b>${fmt(s[i])}${i>=4?"%":""}<span class="note"> / ${fmt(base[i])}${i>=4?"%":""}</span></div>`).join("")}</div>
       <p class="note" style="margin-top:4px">Mit Runen und Artefakten / Grundwert. ${u.runes.length}/6 Runen, Ø ${pct(avgEff(u.runes))} %, ${completedSets(u.runes).map(setName).join(" + ")||"keine Sets"}.</p>
     </div>
-    <div><h3>Skills</h3>${skills.length ? `<div class="skills">${skills.map(({s:sk,lv})=>`
-      <div class="skill">
-        ${imgTag("skills",sk.icon,sk.name,"simg")}
-        <div style="min-width:0">
-          <div class="skhead"><strong>${esc(sk.name)}</strong>
-            <span class="note">Skill ${sk.slot}${sk.passive?" · passiv":""}${sk.cooltime?` · Abklingzeit ${sk.cooltime}`:""}${lv!=null?` · Stufe ${lv}/${sk.maxLevel}`:` · max. Stufe ${sk.maxLevel}`}</span></div>
-          <p>${esc(sk.description)}</p>
-          ${sk.multiplier?`<p class="note">Multiplikator: ${esc(sk.multiplier)}</p>`:""}
-          ${sk.levels.length?`<p class="note">Skill-Ups: ${sk.levels.map((t,i)=>`<span class="${lv!=null&&i<lv-1?"lvdone":""}">${esc(t)}</span>`).join(" · ")}</p>`:""}
-        </div>
-      </div>`).join("")}</div>`
-      : `<p class="note">${MONSTERS.size?"Für dieses Monster sind keine Skills hinterlegt.":"Skill-Daten werden beim ersten SWARFARM-Abgleich geladen."}</p>`}
-    </div>
+    ${skillsBlock(skills)}
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn primary" type="button" id="monOpt">Im Optimizer öffnen</button>
       <button class="btn" type="button" id="monClose2">Schließen</button>
@@ -431,6 +436,7 @@ async function loadGameData(){
     MONSTERS = new Map(mons.map(m=>[m.id,m]));
     SKILLS_BY_C2U = new Map(skills.map(s=>[s.com2usId,s])); SKILLS_BY_ID = new Map(skills.map(s=>[s.id,s]));
     try{ META = await get("data/meta.json"); }catch(e){}
+    try{ EFFECTS = await get("data/effects.json"); }catch(e){ EFFECTS = []; }
   }catch(e){ console.info("SWARFARM-Daten noch nicht vorhanden, nutze Fallback-Namen.", e.message); }
   const src=document.getElementById("dataSource");
   if(src) src.textContent = META ? `Monster- und Skill-Daten: SWARFARM, Stand ${new Date(META.syncedAt).toLocaleDateString("de-DE")}.` : "Monsternamen: SW-Exporter-Mapping und SWARFARM. Skill-Daten folgen nach dem ersten Daten-Abgleich.";
@@ -439,5 +445,5 @@ async function loadGameData(){
   await loadGameData();
   let saved=null; try{ const s=localStorage.getItem("runenwerk.data"); if(s) saved=JSON.parse(s); }catch(e){}
   setData(saved && saved.runes ? saved : makeDemo(), false);
-  const t=location.hash.slice(1); if(["overview","runes","monsters","optimizer"].includes(t)) showTab(t);
+  const t=location.hash.slice(1); if(TABS.includes(t)) showTab(t);
 })();
