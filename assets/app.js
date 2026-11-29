@@ -94,7 +94,8 @@ function makeDemo(){
 let DB=null; let runeById=new Map(), unitById=new Map();
 function setData(d, persist){
   DB=d; runeById=new Map(d.runes.map(r=>[r.id,r])); unitById=new Map(d.units.map(u=>[u.id,u]));
-  for(const u of d.units){ u.name = monsterName(u.master); u.runes = d.runes.filter(r=>r.unit===u.id).sort((a,b)=>a.slot-b.slot); }
+  for(const u of d.units){ u.runes = d.runes.filter(r=>r.unit===u.id).sort((a,b)=>a.slot-b.slot); }
+  applyNames(d);
   if(persist){ try{ localStorage.setItem("runenwerk.data", JSON.stringify(d)); }catch(e){} }
   document.getElementById("acctName").textContent = d.wizard.name+" · Lv "+d.wizard.level;
   document.getElementById("forgetTop").hidden = !!d.demo;
@@ -102,6 +103,17 @@ function setData(d, persist){
   renderAll();
 }
 
+/* names: duplicates of the same monster get a stable number by unit ID (older unit first), a nickname wins */
+function loadNicks(){ try{ return JSON.parse(localStorage.getItem("runenwerk.nicks")||"{}")||{}; }catch(e){ return {}; } }
+function saveNicks(n){ try{ localStorage.setItem("runenwerk.nicks", JSON.stringify(n)); }catch(e){} }
+function applyNames(d){
+  const nicks=d.demo?{}:loadNicks(), groups=new Map();
+  for(const u of d.units){ u.baseName=monsterName(u.master); if(!groups.has(u.master)) groups.set(u.master,[]); groups.get(u.master).push(u); }
+  for(const list of groups.values()){
+    list.sort((a,b)=>a.id-b.id);
+    list.forEach((u,i)=>{ u.dup = list.length>1 ? i+1 : 0; u.autoName = u.baseName+(u.dup?" "+u.dup:""); u.nick = nicks[u.id]||""; u.name = u.nick || u.autoName; });
+  }
+}
 /* ---------- stat math ---------- */
 function runeVec(r, base){
   const v=new Float64Array(8);
@@ -211,7 +223,7 @@ function renderRunes(reset){
 
 function renderMonsters(){
   const q=document.getElementById("mSearch").value.trim().toLowerCase(), st=document.getElementById("mStars").value, only=document.getElementById("mRuned").checked;
-  const L=DB.units.filter(u=>(!q||u.name.toLowerCase().includes(q))&&(!st||(st==="4"?u.stars<=4:u.stars==st))&&(!only||u.runes.length));
+  const L=DB.units.filter(u=>(!q||u.name.toLowerCase().includes(q)||(u.baseName||"").toLowerCase().includes(q))&&(!st||(st==="4"?u.stars<=4:u.stars==st))&&(!only||u.runes.length));
   const rows=L.map(u=>({u,s:statsOf(u,u.runes),e:avgEff(u.runes)})).sort((a,b)=>b.s[3]-a.s[3]);
   document.getElementById("monTable").innerHTML = `<thead><tr><th>Monster</th><th>★ / Lv</th>${VL.map(l=>`<th class="num">${l}</th>`).join("")}<th>Sets</th><th class="num">Avg. eff.</th></tr></thead><tbody>${
     rows.map(({u,s,e})=>`<tr class="click" data-unit="${u.id}" tabindex="0"><td>${tinyPortrait(u)}${esc(u.name)}</td><td>${u.stars}★ ${u.level}</td>${[0,1,2,3,4,5,6,7].map(i=>`<td class="num">${fmt(s[i])}${i>=4&&i!==7?"%":i===7?"%":""}</td>`).join("")}<td>${completedSets(u.runes).map(x=>`<span class="setchip">${esc(setName(x))}</span>`).join(" ")||"–"}</td><td class="num eff ${effClass(e)}">${u.runes.length?pct(e):"–"}</td></tr>`).join("")
@@ -270,7 +282,7 @@ function renderUnitList(){
     const m=MONSTERS.get(u.master);
     if(awak && m && m.awaken<1) return false;
     if(!q) return true;
-    return u.name.toLowerCase().includes(q) || familyName(m).toLowerCase().includes(q) || (ELEM[u.el]||"").toLowerCase()===q;
+    return u.name.toLowerCase().includes(q) || (u.baseName||"").toLowerCase().includes(q) || familyName(m).toLowerCase().includes(q) || (ELEM[u.el]||"").toLowerCase()===q;
   }).sort((a,b)=>{
     if(q){ const pa=a.name.toLowerCase().startsWith(q)?0:1, pb=b.name.toLowerCase().startsWith(q)?0:1; if(pa!==pb) return pa-pb; }
     return (b.runes.length>0)-(a.runes.length>0) || (b.stars-a.stars) || a.name.localeCompare(b.name);
@@ -531,7 +543,7 @@ const drop=document.getElementById("drop");
 ["dragleave","drop"].forEach(t=>document.addEventListener(t,e=>{e.preventDefault(); if(t==="drop"||e.target===document.documentElement) drop.classList.remove("over");}));
 document.addEventListener("drop",e=>{ const f=e.dataTransfer&&e.dataTransfer.files[0]; if(f) loadFile(f); });
 document.getElementById("demoBtn").addEventListener("click",()=>setData(makeDemo(),false));
-const forgetData=()=>{ try{localStorage.removeItem("runenwerk.data");}catch(e){} document.getElementById("fileIn").value=""; setData(makeDemo(),false); };
+const forgetData=()=>{ try{localStorage.removeItem("runenwerk.data"); localStorage.removeItem("runenwerk.nicks");}catch(e){} document.getElementById("fileIn").value=""; setData(makeDemo(),false); };
 document.getElementById("forgetBtn").addEventListener("click",forgetData);
 document.getElementById("forgetTop").addEventListener("click",forgetData);
 
@@ -607,6 +619,7 @@ function showMonster(id){
       ${m?imgTag("monsters",m.image,u.name,"mimg"):""}
       <div class="mtitle">
         <h2 id="monTitle"><span class="el el${u.el}"></span>${esc(u.name)}</h2>
+        ${DB.demo?"":`<div class="nickrow"><label for="nickIn">Nickname</label><input id="nickIn" type="text" maxlength="24" placeholder="${esc(u.autoName)}" value="${esc(u.nick)}" autocomplete="off"><span class="note">${u.dup?`${esc(u.baseName)} #${u.dup} in your box (numbered by unit ID, oldest first).`:"Optional, shown everywhere instead of the name."}</span></div>`}
         <p class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Level ${u.level}${m&&m.archetype?" · "+esc(m.archetype):""}${m&&m.natStars?" · natural "+m.natStars+"★":""}</p>
         ${ls?`<p><span class="pill">Leader</span> ${esc(ls)}</p>`:""}
       </div>
@@ -622,6 +635,9 @@ function showMonster(id){
     </div>`;
   document.getElementById("monOpt").onclick=()=>{ dlg.close(); openUnit(u.id); };
   document.getElementById("monClose2").onclick=()=>dlg.close();
+  const ni=document.getElementById("nickIn");
+  if(ni) ni.addEventListener("change",()=>{ const n=loadNicks(), v=ni.value.trim(); if(v) n[u.id]=v; else delete n[u.id]; saveNicks(n); applyNames(DB);
+    document.getElementById("monTitle").lastChild.textContent=u.name; renderOverview(); renderRunes(true); renderMonsters(); if(selUnit) selectUnit(selUnit.id); });
   dlg.showModal();
 }
 const dlg=document.getElementById("monDlg");
