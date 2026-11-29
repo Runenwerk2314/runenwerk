@@ -214,7 +214,7 @@ function renderMonsters(){
   const L=DB.units.filter(u=>(!q||u.name.toLowerCase().includes(q))&&(!st||(st==="4"?u.stars<=4:u.stars==st))&&(!only||u.runes.length));
   const rows=L.map(u=>({u,s:statsOf(u,u.runes),e:avgEff(u.runes)})).sort((a,b)=>b.s[3]-a.s[3]);
   document.getElementById("monTable").innerHTML = `<thead><tr><th>Monster</th><th>★ / Lv</th>${VL.map(l=>`<th class="num">${l}</th>`).join("")}<th>Sets</th><th class="num">Avg. eff.</th></tr></thead><tbody>${
-    rows.map(({u,s,e})=>`<tr class="click" data-unit="${u.id}" tabindex="0"><td><span class="el el${u.el}" title="${esc(ELEM[u.el]||"")}"></span>${esc(u.name)}</td><td>${u.stars}★ ${u.level}</td>${[0,1,2,3,4,5,6,7].map(i=>`<td class="num">${fmt(s[i])}${i>=4&&i!==7?"%":i===7?"%":""}</td>`).join("")}<td>${completedSets(u.runes).map(x=>`<span class="setchip">${esc(setName(x))}</span>`).join(" ")||"–"}</td><td class="num eff ${effClass(e)}">${u.runes.length?pct(e):"–"}</td></tr>`).join("")
+    rows.map(({u,s,e})=>`<tr class="click" data-unit="${u.id}" tabindex="0"><td>${tinyPortrait(u)}${esc(u.name)}</td><td>${u.stars}★ ${u.level}</td>${[0,1,2,3,4,5,6,7].map(i=>`<td class="num">${fmt(s[i])}${i>=4&&i!==7?"%":i===7?"%":""}</td>`).join("")}<td>${completedSets(u.runes).map(x=>`<span class="setchip">${esc(setName(x))}</span>`).join(" ")||"–"}</td><td class="num eff ${effClass(e)}">${u.runes.length?pct(e):"–"}</td></tr>`).join("")
     || `<tr><td colspan="12" class="empty">No monsters match these filters.</td></tr>`}</tbody>`;
 }
 
@@ -250,6 +250,11 @@ function familyName(m){
   if(!m) return "";
   if(!famCache){ famCache=new Map(); for(const x of MONSTERS.values()) if(x.awaken===0) famCache.set(x.family+":"+x.element, x.name); }
   return famCache.get(m.family+":"+m.element) || "";
+}
+function tinyPortrait(u){
+  const m=MONSTERS.get(u.master);
+  const img=m&&m.image?`<img src="images/monsters/${encodeURIComponent(m.image)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('noimg');this.remove()">`:"";
+  return `<span class="tpic elb${u.el}${img?"":" noimg"}" title="${esc(ELEM[u.el]||"")}">${img}</span>`;
 }
 function unitPortrait(u, cls){
   const m=MONSTERS.get(u.master);
