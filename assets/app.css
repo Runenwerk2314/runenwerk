@@ -263,3 +263,11 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .agrade.g2{background:#3fae4f}.agrade.g3{background:#21a3ad}.agrade.g4{background:#b14be0}.agrade.g5{background:#f08a1e}
 #artTable .subs{display:flex;flex-direction:column;gap:2px}
 #artTable .subs .hl{color:var(--accent);font-weight:700}
+/* collapsible builds */
+.build[data-i] .buildhead{cursor:pointer;border-radius:6px}
+.build[data-i] .buildhead:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.build .chev{color:var(--muted);font-size:14px;transition:transform .15s;display:inline-block;width:12px}
+.build.open .chev{transform:rotate(90deg)}
+.build .bdetail{display:grid;gap:10px}
+.build .bdetail[hidden]{display:none}
+#resSort .toggle{margin-left:auto}

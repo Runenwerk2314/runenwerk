@@ -789,7 +789,7 @@ function runOptimizer(ev){
     prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
     const secs=((performance.now()-t0)/1000).toFixed(1);
     status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${proven?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(v)} checked in full, the rest ruled out by math)${simNote}` : (empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-    lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; resSort={key:null, dir:0}; renderResults(top); stopWorkers();
+    lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; resSort={key:null, dir:0}; openBuilds.clear(); renderResults(top); stopWorkers();
   }
   const msg={base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, maxs:o.maxs, w:o.weights, norm, wEff:o.wEff, topK, INT:INTANGIBLE,
     goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null, art:{E:art.E, A:art.A, R:art.R, addK:ADD_K}, parts:W, timeLimit:o.depth===0?60000:25000};
@@ -799,6 +799,9 @@ let workers=[];
 function stopWorkers(){ for(const x of workers) x.terminate(); workers=[]; }
 function bigNum(x){ if(x<1e4) return fmt(x); const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1e3,"thousand"]]; for(const [d,n] of u) if(x>=d) return (x/d).toFixed(x/d<10?1:0)+" "+n; return fmt(x); }
 let lastTop=null, lastGoal="lin", lastArtOpt=false, resSort={key:null, dir:0};
+// builds start collapsed (head, stats, damage line); a click opens one, "show all details" opens all
+const openBuilds=new Set();
+const allDetails=()=>{ try{ return localStorage.getItem("runenwerk.allDetails")==="1"; }catch(e){ return false; } };
 const SORT_KEYS=[["hp","HP"],["atk","ATK"],["def","DEF"],["spd","SPD"],["cr","CRI Rate"],["cd","CRI Dmg"],["res","RES"],["acc","ACC"],["dmg","DMG"],["avg","Avg DMG"],["ehp","E.HP"],["ehpb","E.HP DEF break"],["eff","Eff."]];
 function sortValue(b, key, g){
   const i=VK.indexOf(key);
@@ -812,8 +815,17 @@ function renderSortBar(){
   el.hidden=false;
   el.innerHTML=`<span class="lbl">Sort results</span><div class="sortchips">${SORT_KEYS.map(([k,l])=>{ const on=resSort.key===k&&resSort.dir;
     const arrow=on?(resSort.dir<0?"▼":"▲"):"⇅";
-    return `<button type="button" class="sortchip${on?" on":""}" data-k="${k}" aria-pressed="${!!on}" title="${on?(resSort.dir<0?"Highest first · click for lowest first":"Lowest first · click to restore the optimizer order"):"Click: highest first"}">${esc(l)}<span class="arr" aria-hidden="true">${arrow}</span></button>`; }).join("")}</div>`;
+    return `<button type="button" class="sortchip${on?" on":""}" data-k="${k}" aria-pressed="${!!on}" title="${on?(resSort.dir<0?"Highest first · click for lowest first":"Lowest first · click to restore the optimizer order"):"Click: highest first"}">${esc(l)}<span class="arr" aria-hidden="true">${arrow}</span></button>`; }).join("")}</div><label class="toggle" title="Show the runes, artifacts and relic of every build"><input type="checkbox" id="oAllDetails" role="switch"${allDetails()?" checked":""}><span class="track" aria-hidden="true"></span>Show all details</label>`;
 }
+function toggleBuild(art){
+  const i=+art.dataset.i, open=!art.classList.contains("open");
+  if(open) openBuilds.add(i); else openBuilds.delete(i);
+  art.classList.toggle("open",open); art.querySelector(".bdetail").hidden=!open;
+  const h=art.querySelector(".buildhead"); h.setAttribute("aria-expanded",open); h.title=open?"Click to hide the runes":"Click to show the runes";
+}
+document.getElementById("results").addEventListener("click",e=>{ const h=e.target.closest(".buildhead"); if(h&&h.closest(".build[data-i]")) toggleBuild(h.closest(".build")); });
+document.getElementById("results").addEventListener("keydown",e=>{ if((e.key==="Enter"||e.key===" ")&&e.target.classList.contains("buildhead")){ e.preventDefault(); toggleBuild(e.target.closest(".build")); } });
+document.getElementById("resSort").addEventListener("change",e=>{ if(e.target.id!=="oAllDetails") return; try{ localStorage.setItem("runenwerk.allDetails", e.target.checked?"1":"0"); }catch(x){} if(!e.target.checked) openBuilds.clear(); if(lastTop) renderResults(lastTop); });
 function renderResults(top){
   const u=selUnit, cur=statsOf(u,u.runes,towersVal()), g=selSkill(), curAp=withRel(artsAp(equippedIds(u),g),cur);
   let list=top.map((b,i)=>({b,i}));
@@ -822,9 +834,10 @@ function renderResults(top){
   document.getElementById("results").innerHTML = list.map(({b,i})=>{
     const rs=b.ids.map(id=>runeById.get(id)).sort((a,c)=>a.slot-c.slot);
     const moved=rs.filter(r=>r.unit!==u.id).length;
-    return `<article class="build${i===0?" best":""}"><div class="buildhead"><span class="rank">#${i+1}</span><span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · ${lastGoal==="lin"?`score ${b.sc.toFixed(1)} · `:""}${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}</span></div>
+    const open=allDetails()||openBuilds.has(i);
+    return `<article class="build${i===0?" best":""}${open?" open":""}" data-i="${i}"><div class="buildhead" role="button" tabindex="0" aria-expanded="${open}" title="${open?"Click to hide the runes":"Click to show the runes"}"><span class="chev" aria-hidden="true">▸</span><span class="rank">#${i+1}</span><span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · ${lastGoal==="lin"?`score ${b.sc.toFixed(1)} · `:""}${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}</span></div>
       <div class="statline">${statCells(b.v,cur)}</div>${metricLine(b.v,cur,withRel(artsAp(b.arts||[],g),b),curAp)}
-      <div class="runelist">${rs.map(r=>`<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%</span></div>`).join("")}</div>${b.arts&&(b.arts.some(Boolean)||b.relic)?artRow(b.arts,u,b.relic||0,b):""}</article>`;
+      <div class="bdetail"${open?"":" hidden"}><div class="runelist">${rs.map(r=>`<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%</span></div>`).join("")}</div>${b.arts&&(b.arts.some(Boolean)||b.relic)?artRow(b.arts,u,b.relic||0,b):""}</div></article>`;
   }).join("");
 }
 document.getElementById("resSort").addEventListener("click",e=>{
