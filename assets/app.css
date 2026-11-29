@@ -231,5 +231,5 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .artrows{display:flex;flex-wrap:wrap;gap:8px 28px}
 .artrows .slotrow{display:flex;align-items:center;gap:10px}
 .artrows .lbl{min-width:0}
-.artlist .acard{border-style:dashed}
+.artlist .acard{border-style:dashed;align-content:start}
 .artlist .acard.moved{border-style:solid}
