@@ -7,7 +7,7 @@
 <meta name="description" content="Free Summoners War rune optimizer: load your exporter JSON locally, check rune efficiency and find the best build for every monster.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap">
-<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/app.css?v=dev">
 </head>
 <body>
 <header class="top">
@@ -143,14 +143,14 @@
         </fieldset>
         <fieldset>
           <legend>Goal</legend>
-          <div class="field"><label for="oGoal">Optimize for</label><select id="oGoal">
+          <div class="field"><label for="oGoal">Optimize for</label><select id="oGoal" autocomplete="off">
             <option value="lin">Weighted stats (see Weights)</option>
             <option value="dmg">Max damage (crit hit)</option>
             <option value="avg">Max average damage (with CRI Rate)</option>
             <option value="ehp">Max effective HP</option>
             <option value="ehpb">Max effective HP vs DEF break</option>
           </select></div>
-          <div class="field"><label for="oSkill">Damage skill (optional)</label><select id="oSkill"></select></div>
+          <div class="field"><label for="oSkill">Damage skill (optional)</label><select id="oSkill" autocomplete="off"></select></div>
           <p class="note">Pick a skill to see its damage and to optimize for it. CRI Rate, RES and ACC count only up to 100%, the in-game cap.</p>
         </fieldset>
         <div style="display:grid;gap:8px">
@@ -180,7 +180,7 @@
 </dialog>
 
 
-<script src="assets/app.js"></script>
-<script src="assets/bestiary.js"></script>
+<script src="assets/app.js?v=dev"></script>
+<script src="assets/bestiary.js?v=dev"></script>
 </body>
 </html>

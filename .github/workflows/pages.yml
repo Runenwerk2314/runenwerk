@@ -28,6 +28,10 @@ jobs:
         with:
           ref: main
       - uses: actions/configure-pages@v5
+      - name: Cache-bust asset URLs
+        run: |
+          v="${GITHUB_SHA::8}"
+          sed -i "s/?v=dev/?v=$v/g" index.html assets/app.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: .
