@@ -80,7 +80,7 @@ function sanitize(raw){
   const grinds=(raw.rune_craft_item_list||[]).filter(c=>[2,4,6].includes(c.craft_type)).map(c=>({set:Math.floor(c.craft_type_id/10000), stat:Math.floor(c.craft_type_id/100)%100, rank:c.craft_type_id%100, ancient:c.craft_type===6, n:c.amount||1}));
   // saved team presets (deck_list): type, slot, monsters and each monster's rune / artifact loadout in that preset
   const unitIds=new Set(units.map(u=>u.id)), idList=a=>(Array.isArray(a)?a:[]).filter(x=>typeof x==="number"&&x>0);
-  const decks=(Array.isArray(raw.deck_list)?raw.deck_list:[]).map(d=>({type:+d.deck_type||0, seq:+d.deck_seq||0, units:idList(d.unit_id_list).filter(id=>unitIds.has(id)),
+  const decks=(Array.isArray(raw.deck_list)?raw.deck_list:[]).map(d=>({type:+d.deck_type||0, seq:+d.deck_seq||0, units:idList(d.unit_id_list).filter(id=>unitIds.has(id)), leader:unitIds.has(d.leader_unit_id)?d.leader_unit_id:0,
     equip:Object.fromEntries((Array.isArray(d.equip)?d.equip:[]).filter(e=>e&&unitIds.has(e.unit_id)).map(e=>[e.unit_id,{r:idList(e.rune_id_list), a:idList(e.artifact_id_list)}]))})).filter(d=>d.units.length);
   const w = raw.wizard_info||{};
   return {wizard:{name:w.wizard_name||"Unknown", level:w.wizard_level||0}, profile:profileOf(raw), units, runes, arts, relics, grinds, decks, demo:false};
