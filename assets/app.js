@@ -717,11 +717,13 @@ function readOptions(){
 function buildJob(u, o0, g){
   const o={...o0, weights:o0.weights.slice()};
   const base=Array.from(baseVec(u,o.towers,true));   // artifacts come from the artifact groups below
+  // o.bonus: flat stats added in battle (Team Building: leader skill, element advantage); mins / maxs then count them too
+  if(o.bonus) for(let k=0;k<8;k++) base[k]+=o.bonus[k]||0;
   const norm=[u.base.hp*0.08, u.base.atk*0.08, u.base.def*0.08, 6, 6, 7, 8, 8];
   const art=artGroups(u,o,g);
   if(o.goal!=="lin"){
     // candidate pools: rank runes by how much one max roll of each stat raises the goal at the current build
-    const v0=statsOf(u,u.runes,o.towers); v0[4]=Math.min(v0[4],80);
+    const v0=statsOf(u,u.runes,o.towers); if(o.bonus) for(let k=0;k<8;k++) v0[k]+=o.bonus[k]||0; v0[4]=Math.min(v0[4],80);
     const f=v=>{ const m=metricsOf(v,g); return o.goal==="dmg"?m.dmg:o.goal==="avg"?m.avg:o.goal==="ehp"?m.ehp:m.ehpb; };
     const f0=f(v0)||1; o.weights=VK.map((_,k)=>{ const v=v0.slice(); v[k]+=norm[k]; return Math.max(0,(f(v)-f0)/f0*10); });
     o.wEff=0;

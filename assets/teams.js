@@ -9,14 +9,17 @@
 const TeamBuilder = (() => {
   const $ = id => document.getElementById(id);
   const CONTENTS = [
-    {id:"gk", name:"Giant's Keep", short:"Giants", deck:1},
-    {id:"dl", name:"Dragon's Lair", short:"Dragons", deck:2},
-    {id:"nc", name:"Necropolis", short:"Necro", deck:3},
-    {id:"sf", name:"Steel Fortress", short:"Steel Fortress", deck:5},
-    {id:"pc", name:"Punisher's Crypt", short:"Punisher's Crypt", deck:6},
-    {id:"sr", name:"Spiritual Realm", short:"Spiritual Realm", deck:4},
+    {id:"gk", name:"Giant's Keep", short:"Giants", deck:1, el:1},
+    {id:"dl", name:"Dragon's Lair", short:"Dragons", deck:2, el:2},
+    {id:"nc", name:"Necropolis", short:"Necro", deck:3, el:5},
+    {id:"sf", name:"Steel Fortress", short:"Steel Fortress", deck:5, el:3},
+    {id:"pc", name:"Punisher's Crypt", short:"Punisher's Crypt", deck:6, el:4},
+    {id:"sr", name:"Spiritual Realm", short:"Spiritual Realm", deck:4, el:3},
   ];
   const MAX = 5;
+  // element advantage: attacker element -> element it beats (Water > Fire > Wind > Water, Light <-> Dark). Advantage gives +15% CRI Rate.
+  const BEATS = {1:2, 2:3, 3:1, 4:5, 5:4};
+  const LEAD_STAT = {"HP":0, "Attack Power":1, "Defense":2, "Attack Speed":3, "Critical Rate":4, "Critical DMG":5, "Resistance":6, "Accuracy":7};
   const ROLES = {
     avg:{label:"Damage (average with CRI Rate)", goal:"avg"},
     dmg:{label:"Damage (crit hit)", goal:"dmg"},
@@ -39,7 +42,7 @@ const TeamBuilder = (() => {
     const c = S.c[id] || (S.c[id] = {});
     if(!Array.isArray(c.teams) || !c.teams.length) c.teams = [{units:[], cfg:{}, ref:{}, from:""}];
     if(!c.builds || typeof c.builds!=="object") c.builds = {};
-    c.opts = {only12:true, mainLocks:false, artOpt:false, depth:80, ...(c.opts||{})};
+    c.opts = {only12:true, mainLocks:false, artOpt:false, depth:80, lead:true, ...(c.opts||{})};
     return c;
   }
   const team = () => cstate(S.cur).teams[0];
@@ -56,6 +59,19 @@ const TeamBuilder = (() => {
   // fastest enemy and highest RES in the whole dungeon (all waves): the team should outspeed and out-ACC all of them
   const topOf = cid => { const d=DUN&&DUN.dungeons.find(x=>x.id===cid); if(!d||!d.enemies.length) return null;
     const by=k=>d.enemies.reduce((a,e)=>e[k]>a[k]?e:a); return {fast:by("spd"), res:by("res")}; };
+  // in-battle bonus for monster u: leader skill of monster #1 (General, Dungeon, or its element) + element advantage vs the dungeon
+  function bonusFor(u){
+    const vec=new Array(8).fill(0), parts=[]; if(!cstate(S.cur).opts.lead) return {vec, parts};
+    const L=units()[0], m=L&&MONSTERS.get(L.master), ls=m&&m.leader, k=ls?LEAD_STAT[ls.stat]:undefined;
+    if(ls&&k!==undefined&&(ls.area==="General"||ls.area==="Dungeon"||(ls.area==="Element"&&ls.element===ELEM[u.el]))){
+      const base=[u.base.hp,u.base.atk,u.base.def,u.base.spd][k];
+      vec[k]+= k<4 ? base*ls.amount/100 : ls.amount;
+      parts.push(`Leader (${L.name}): ${VL[k]} +${ls.amount}%`);
+    }
+    if(BEATS[u.el]===content().el){ vec[4]+=15; parts.push(`${ELEM[u.el]} vs ${ELEM[content().el]}: CRI Rate +15%`); }
+    return {vec, parts};
+  }
+  const withBonus = (v, bv) => { const x=Float64Array.from(v); for(let k=0;k<8;k++) x[k]+=bv[k]; x.dm=v.dm; x.red=v.red; return x; };
   const bossOf = (cid, wave) => { const d=DUN&&DUN.dungeons.find(x=>x.id===cid); return d ? d.enemies.find(e=>e.boss&&(!wave||e.wave===wave)&&(wave||e.wave===4)) || null : null; };
 
   /* ---------- rendering ---------- */
@@ -118,7 +134,7 @@ const TeamBuilder = (() => {
   function slotHtml(u, i, n){
     const c=cfgOf(u.id), st=cstate(S.cur), locked=st.builds[u.id], res=(R[S.cur]||{})[u.id];
     const b = locked || (res&&res.b) || null;
-    const ref=refRunes(u), cur=statsOf(u,ref,{}), refFrom=team().ref[u.id]?"preset build":"current build";
+    const bn=bonusFor(u), ref=refRunes(u), cur=withBonus(statsOf(u,ref,{}),bn.vec), refFrom=team().ref[u.id]?"preset build":"current build";
     const curAp=withRel(artsAp(equippedIds(u),GENERIC_DMG),cur);
     let body="";
     if(b){
@@ -135,6 +151,7 @@ const TeamBuilder = (() => {
     const acts=`<span class="bacts">${b?btn("lock",!!locked,locked?`Unlock (frees these runes for the rest of the ${content().short} team)`:`Lock this build for ${content().short}`,locked?ICON_LOCK:ICON_UNLOCK):""}${btn("up",false,"Move up (earlier = first pick of runes)",ICON_UP,i===0)}${btn("down",false,"Move down",ICON_DOWN,i===n-1)}${btn("del",false,"Remove from the team",ICON_X)}</span>`;
     return `<article class="build tbslot${locked?" tblocked":""}" data-u="${u.id}">
       <div class="buildhead"><span class="rank">#${i+1}</span>${unitPortrait(u)}<div class="bhtxt"><strong class="tbname">${esc(u.name)}</strong><span class="note tbsum">${esc(cfgSummary(c))}</span></div>${acts}</div>
+      ${bn.parts.length?`<p class="note tblead">In battle: ${esc(bn.parts.join(" · "))}. All stats here include it.</p>`:""}
       <details class="tbdet"${b?"":" open"}><summary>Goal, sets &amp; stats</summary>${cfgHtml(u,c)}</details>
       ${body}</article>`;
   }
@@ -149,7 +166,7 @@ const TeamBuilder = (() => {
   }
   function renderOpts(){
     const o=cstate(S.cur).opts;
-    $("tbOnly12").checked=o.only12; $("tbMainLocks").checked=o.mainLocks; $("tbArtOpt").checked=o.artOpt;
+    $("tbOnly12").checked=o.only12; $("tbLead").checked=o.lead; $("tbMainLocks").checked=o.mainLocks; $("tbArtOpt").checked=o.artOpt;
     $("tbDepth").innerHTML=DEPTHS.map(([v,l])=>`<option value="${v}"${o.depth===v?" selected":""}>${l}</option>`).join("");
     const nO=Object.keys(LOCKS).length;
     $("tbLockNote").textContent = `Runes locked in other teams stay free here. ${nO} rune${nO===1?" is":"s are"} locked in the Optimizer${o.mainLocks?" and kept out of this team":", ignored here"}.`;
@@ -218,7 +235,7 @@ const TeamBuilder = (() => {
     const mains={}; for(const s of [2,4,6]) if(+c.mains[s]) mains[s]=[+c.mains[s]];
     return {sets:c.sets.filter(Boolean).map(Number), noBroken:!!c.noBroken, mains, mins:c.mins.map(x=>x==null?null:+x), maxs:c.maxs.map(x=>x==null?null:+x),
       weights:VK.map(k=>p?p[k]:0), wEff:p?p.eff:0, others:true, invOnly:false, stoOnly:false, useLocked:false, only12:o.only12, depth:o.depth, dominated:true, sim15:false,
-      topK:1, towers:{}, goal:role.goal, artOpt:o.artOpt, artE:"any", artA:"any", artR:"any", timeLimit:15000,
+      topK:1, towers:{}, bonus:bonusFor(u).vec, goal:role.goal, artOpt:o.artOpt, artE:"any", artA:"any", artR:"any", timeLimit:15000,
       runeBlocked:id=>takenR.has(id)||mine.has(id)||(o.mainLocks&&!!LOCKS[id]&&+LOCKS[id]!==u.id),
       artBlocked:id=>takenA.has(id)||mineA.has(id)||(o.mainLocks&&!!ALOCKS[id]&&+ALOCKS[id]!==u.id)};
   }
@@ -277,7 +294,7 @@ const TeamBuilder = (() => {
     $("tbUnlockAll").addEventListener("click",()=>{ const st=cstate(S.cur); for(const id of team().units) delete st.builds[id]; save(); renderTeam(); renderContent(); });
     $("tbClear").addEventListener("click",()=>{ if(running) return; const t=team(), st=cstate(S.cur); for(const id of t.units) delete st.builds[id]; t.units=[]; t.ref={}; t.from=""; delete R[S.cur]; save(); render(); });
     const opt=(id,k,f)=>$(id).addEventListener("change",e=>{ cstate(S.cur).opts[k]=f(e.target); save(); renderOpts(); });
-    opt("tbOnly12","only12",t=>t.checked); opt("tbMainLocks","mainLocks",t=>t.checked); opt("tbArtOpt","artOpt",t=>t.checked); opt("tbDepth","depth",t=>+t.value);
+    opt("tbOnly12","only12",t=>t.checked); $("tbLead").addEventListener("change",e=>{ cstate(S.cur).opts.lead=e.target.checked; save(); renderOpts(); renderTeam(); }); opt("tbMainLocks","mainLocks",t=>t.checked); opt("tbArtOpt","artOpt",t=>t.checked); opt("tbDepth","depth",t=>+t.value);
   }
   async function loadDungeons(){ try{ const r=await fetch("data/dungeons.json",{cache:"no-cache"}); if(r.ok){ DUN=await r.json(); render(); } }catch(e){ DUN=null; } }
   if($("v-team")){ wire(); loadDungeons(); }
