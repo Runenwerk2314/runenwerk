@@ -1123,6 +1123,13 @@ document.getElementById("oWeights").addEventListener("input",()=>{ document.getE
 document.getElementById("oTowers").addEventListener("input",()=>selUnit&&selectUnit(selUnit.id));
 document.getElementById("optForm").addEventListener("click",e=>{ const b=e.target.closest(".chip"); if(b) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed")!=="true")); });
 document.getElementById("optForm").addEventListener("submit",runOptimizer);
+// set fields: at most 6 pieces (one 4-set + one 2-set, or three 2-sets); options that don't fit with the other two fields are disabled
+function updSetLimits(){
+  const ids=["oSet1","oSet2","oSet3"], pc=id=>{ const v=+document.getElementById(id).value; return v?(SETS[v]||[0,0])[1]:0; };
+  for(const id of ids){ const other=ids.filter(x=>x!==id).reduce((a,x)=>a+pc(x),0), el=document.getElementById(id);
+    for(const op of el.options){ if(!op.value) continue; const bad=SETS[op.value][1]+other>6&&op.value!==el.value; op.disabled=bad; } }
+}
+["oSet1","oSet2","oSet3"].forEach(id=>document.getElementById(id).addEventListener("change",updSetLimits));
 document.getElementById("oStop").addEventListener("click",()=>{ stopWorkers(); document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true; document.getElementById("oStatus").textContent="Cancelled."; });
 
 /* ---------- monster detail ---------- */
