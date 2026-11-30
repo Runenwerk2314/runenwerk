@@ -176,10 +176,11 @@ const Overview = (() => {
     const artCards=!(DB.arts&&DB.arts.length)?"":ap.map(d=>`<div class="odng ${d.key}"><div class="ot"><div><b>${esc(d.name)}</b><span class="note">${esc(d.what)}</span></div>${gradeBadge(d.gr)}</div>
       <div class="oscore"><span class="lbl">Best 30 · avg efficiency</span><span class="big">${pct(d.p.score)}</span></div>
       <div class="o3"><div><span class="lbl">At ${aline}%+</span><span class="v">${fmt(d.p.at)}</span></div><div><span class="lbl">Best piece</span><span class="v">${pct(d.p.best)}%</span></div><div><span class="lbl">30th best</span><span class="v">${d.p.last?pct(d.p.last)+"%":"–"}</span></div></div></div>`).join("");
-    const all=[...rp,...(DB.arts&&DB.arts.length?ap:[])].sort((a,b)=>a.gr.pos-b.gr.pos);
-    const f=all[0];
-    const farm=f?`<div class="ofarm"><span class="lbl">Farm next</span><b>${esc(f.name)}</b><span>${f.gr.next?`${pct(f.gr.next.need)} pts to grade ${f.gr.next.g}`:"top grade, keep going"} · weakest of your ${all.length} pools</span></div>`:"";
-    return {runeCards, artCards, farm};
+    // farm next, separately for rune and artifact dungeons: the pool with the lowest grade progress (ties: lower score)
+    const pick=L=>[...L].sort((x,y)=>x.gr.pos-y.gr.pos||x.p.score-y.p.score)[0];
+    const farmRow=(what,f,n)=>f?`<div class="ofarm"><span class="lbl">Farm next · ${what}</span><span class="odico ${f.key}" aria-hidden="true"></span><b>${esc(f.name)}</b><span>${f.gr.next?`${pct(f.gr.next.need)} pts to grade ${f.gr.next.g}`:"top grade, keep going"} · weakest of your ${n} ${what.slice(0,-1)} pools</span></div>`:"";
+    const farmRunes=farmRow("runes",pick(rp),rp.length), farmArts=artCards?farmRow("artifacts",pick(ap),ap.length):"";
+    return {runeCards, artCards, farmRunes, farmArts};
   }
   function artifacts(){
     const A=DB.arts||[];
@@ -206,7 +207,7 @@ const Overview = (() => {
     const P=DB.profile||null, line=keepLine(), d=dungeons(line);
     const stale=!P&&!DB.demo?`<p class="note ostale">Load your JSON again to see your profile, resources, PvP records and summon dates.</p>`:"";
     root.innerHTML = stale + profile(P) + resources(P) + collection() + pvp(P) + runes()
-      + `<div class="ocard">${head("Dungeons","Rune pools: avg efficiency of your best 10 +12 runes per slot from the sets each Cairos dungeon drops. Artifact pools: avg efficiency of your best 30. Grades D–S are Runenwerk's own scale.")}${d.farm}<div class="odngs">${d.runeCards}</div>${d.artCards?`<div class="odngs">${d.artCards}</div>`:""}</div>`
+      + `<div class="ocard">${head("Dungeons","Rune pools: avg efficiency of your best 10 +12 runes per slot from the sets each Cairos dungeon drops. Artifact pools: avg efficiency of your best 30. Grades D–S are Runenwerk's own scale.")}${d.farmRunes}<div class="odngs">${d.runeCards}</div>${d.artCards?`${d.farmArts}<div class="odngs">${d.artCards}</div>`:""}</div>`
       + artifacts();
   }
 

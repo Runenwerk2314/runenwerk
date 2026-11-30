@@ -381,16 +381,27 @@ button.otile{cursor:pointer} button.otile:hover{border-color:var(--accent)} butt
 /* dungeons */
 .odngs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .odng .oscore{padding:0 14px 10px}
-.odng.gk .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--water) 20%,transparent),transparent)}
-.odng.dl .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--fire) 20%,transparent),transparent)}
-.odng.nc .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--dark) 20%,transparent),transparent)}
-.odng.sf .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--wind) 22%,transparent),transparent)}
-.odng.pc .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--teal) 22%,transparent),transparent)}
+/* dungeon cards: artwork behind a dark scrim, light text in both themes */
+.odng{position:relative;isolation:isolate;color:#f4efe4;border-color:rgba(0,0,0,.35);background:#1b1813 center/cover no-repeat}
+.odng::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(10,8,6,.35) 0%,rgba(10,8,6,.55) 45%,rgba(10,8,6,.88) 100%)}
+.odng .note,.odng .lbl{color:rgba(244,239,228,.78)!important}
+.odng .ot b,.odng .big{text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.odng .o3{border-top-color:rgba(255,255,255,.14);background:rgba(10,8,6,.45);backdrop-filter:blur(2px)}
+.odng .o3 > div + div{border-left-color:rgba(255,255,255,.14)}
+.odng .ogrd{background:rgba(10,8,6,.55)}
+.odng .ogrd.g0{color:#cfc8b8} .odng .ogrd.g1{color:#6fd0c8} .odng .ogrd.g2{color:#8ab8f0} .odng .ogrd.g3{color:#c3a0f0} .odng .ogrd.g4{color:#f0b450;background:rgba(60,40,10,.7)}
+.odng.gk,.odico.gk{background-image:url("../images/dungeons/gk.webp")}
+.odng.dl,.odico.dl{background-image:url("../images/dungeons/dl.webp")}
+.odng.nc,.odico.nc{background-image:url("../images/dungeons/nc.webp")}
+.odng.sf,.odico.sf{background-image:url("../images/dungeons/sf.webp")}
+.odng.pc,.odico.pc{background-image:url("../images/dungeons/pc.webp")}
+.odng .ot{padding-bottom:28px}
+.odico{width:34px;height:24px;border-radius:5px;background:center/cover no-repeat;align-self:center;border:1px solid var(--accent)}
 .ocollrow{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
 .ocollrow > .lbl{width:90px}
 .ochips{display:flex;gap:6px;flex-wrap:wrap}
 .ochip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:13px}
 .ochip b{font-variant-numeric:tabular-nums}
-.ofarm{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;padding:10px 14px;border-radius:10px;background:var(--accent-soft);border:1px solid var(--accent)}
+.ofarm{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;padding:10px 14px;border-radius:10px;background:var(--accent-soft);border:1px solid var(--accent)}
 .ofarm .lbl{color:var(--accent)} .ofarm b{font:600 18px var(--f-display);letter-spacing:.02em}
 @media (max-width:720px){ .ocoll,.orun2{grid-template-columns:1fr} .osets{grid-template-columns:1fr} .oname{font-size:24px} .ocard .big{font-size:26px} }
