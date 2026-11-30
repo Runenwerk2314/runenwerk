@@ -48,7 +48,7 @@ const TeamBuilder = (() => {
   const team = () => cstate(S.cur).teams[0];
   const units = () => team().units.map(id=>unitById.get(id)).filter(Boolean);
   const cfgOf = uid => { const t=team(); const c=t.cfg[uid] || (t.cfg[uid]={});
-    if(!ROLES[c.role]) c.role="avg"; if(!Array.isArray(c.sets)) c.sets=[0,0]; if(!c.mains) c.mains={2:0,4:0,6:0};
+    if(!ROLES[c.role]) c.role="avg"; if(!Array.isArray(c.sets)) c.sets=[0,0,0]; while(c.sets.length<3) c.sets.push(0); if(!c.mains) c.mains={2:0,4:0,6:0};
     if(!Array.isArray(c.mins)) c.mins=new Array(8).fill(null); if(!Array.isArray(c.maxs)) c.maxs=new Array(8).fill(null); return c; };
   // rune id -> other contents that locked it (shown on rune cards)
   function lockedElsewhere(rid, artifact){
@@ -109,6 +109,7 @@ const TeamBuilder = (() => {
       <div class="tbrow"><div class="field"><label>Goal</label><select data-f="role">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}"${c.role===k?" selected":""}>${esc(r.label)}</option>`).join("")}</select></div>
         <div class="field"><label>Set A</label><select data-f="set" data-i="0">${setOpts(c.sets[0])}</select></div>
         <div class="field"><label>Set B</label><select data-f="set" data-i="1">${setOpts(c.sets[1])}</select></div>
+        <div class="field" title="For three 2-piece sets, e.g. Fight + Fight + Fight: pick the same set in A, B and C"><label>Set C</label><select data-f="set" data-i="2">${setOpts(c.sets[2])}</select></div>
         ${mains}
         <label class="check"><input type="checkbox" data-f="nb"${c.noBroken?" checked":""}> no broken sets</label></div>
       <div class="statgrid mmgrid tbmm">${mm}</div>${hints}</div>`;
