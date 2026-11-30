@@ -306,3 +306,91 @@ dialog#monDlg::backdrop{background:rgba(10,8,5,.55)}
 .savedx:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .backbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .lockchg{border:1px dashed var(--accent);border-radius:8px;padding:8px 10px;color:var(--fg);background:var(--accent-soft)}
+
+/* ---------- Overview dashboard ---------- */
+.ov-root{display:grid;gap:16px}
+.ocard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0;display:grid;gap:14px}
+.ocard h3{margin:0}
+.ohead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.ohead .note{margin-top:2px}
+.ocard .lbl{display:block;font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.ocard .v{display:block;font:600 22px var(--f-display);font-variant-numeric:tabular-nums;line-height:1.15}
+.ocard .v small,.ocard .big small{font-size:.7em;color:var(--muted);font-weight:500}
+.ocard .big{display:block;font:700 30px var(--f-display);font-variant-numeric:tabular-nums;line-height:1.1}
+.ocard .v.pos{color:var(--good)} .ocard .v.neg{color:var(--bad)}
+.ostale{padding:8px 12px;border-radius:8px;background:var(--accent-soft);color:var(--fg)}
+/* profile */
+.oprof{background:linear-gradient(135deg,var(--accent-soft),var(--surface) 55%)}
+.oid{display:flex;align-items:center;gap:14px}
+.oava{width:68px;height:68px;border-radius:14px;border:2px solid var(--accent);overflow:hidden;background:var(--sunk);display:grid;place-items:center;flex:none}
+.oava img{width:100%;height:100%;display:block}
+.oava .mph{font:700 28px var(--f-display);color:var(--muted)}
+.oname{font:700 28px var(--f-display);letter-spacing:.02em;line-height:1.1}
+.otiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.otile{all:unset;box-sizing:border-box;display:grid;gap:2px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+button.otile{cursor:pointer} button.otile:hover{border-color:var(--accent)} button.otile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* strips of numbers */
+.ostrip{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.ostrip > *{background:var(--surface);padding:10px 14px;min-width:0;box-shadow:1px 0 0 var(--line),0 1px 0 var(--line)}
+.ostrip .wide{grid-column:1/-1}
+.ores{padding:0;border:0;background:none}
+.ov{all:unset;box-sizing:border-box;background:var(--surface);padding:10px 14px;cursor:pointer;position:relative}
+.ov:hover{background:var(--sunk)} .ov:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.ov::after{content:"↗";position:absolute;top:8px;right:10px;font-size:12px;color:var(--muted)}
+.ov .lbl i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px;background:currentColor}
+.ov.ok .lbl i{color:var(--good)} .ov.gem .lbl i{color:var(--dark)} .ov.up .lbl i{color:var(--water)} .ov.bad .lbl i{color:var(--bad)}
+/* collection */
+.ocoll{display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:18px}
+.ocount{display:grid;gap:6px;align-content:start}
+.orow2{display:flex;justify-content:space-between;margin-bottom:4px}
+.orow2 .r{text-align:right}
+.oel{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer;background:var(--bg)}
+.oel span{flex:1} .oel b{font-variant-numeric:tabular-nums}
+.oel:hover{border-color:var(--accent)} .oel.on{border-color:var(--accent);background:var(--accent-soft)} .oel:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.olatest{display:grid;gap:10px;align-content:start;min-width:0}
+.omons{display:flex;gap:14px;flex-wrap:wrap}
+.omon{display:grid;justify-items:center;gap:4px;width:96px;text-align:center}
+.omon b{font-size:13px;line-height:1.2}
+.omon .mpic{width:64px;height:64px;overflow:hidden}
+/* pvp */
+.opvps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.opvp,.odng,.oset{border:1px solid var(--line);border-radius:10px;overflow:hidden;display:grid;background:var(--surface)}
+.opvp .ot,.odng .ot,.oset .ot{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 14px}
+.opvp .ot > div:first-child,.odng .ot > div:first-child{display:grid}
+.opvp .ot b,.odng .ot b,.oset .ot b{font:600 18px var(--f-display);letter-spacing:.02em}
+.opvp .r{text-align:right;display:grid}
+.orank{font-weight:600;color:var(--accent)}
+.opvp.rta .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--dark) 22%,transparent),transparent)}
+.opvp.arena .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--water) 22%,transparent),transparent)}
+.opvp.guild .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--teal) 22%,transparent),transparent)}
+.o3{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line)}
+.o3 > div{padding:8px 12px;text-align:center}
+.o3 > div + div{border-left:1px solid var(--line)}
+.osea{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
+/* runes */
+.okeep{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.okeep input{width:80px;font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.orun2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px}
+.orun2 .chart svg{width:100%;height:auto;font:11px var(--f-body);fill:var(--muted)}
+.osets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.oset{all:unset;box-sizing:border-box;display:grid;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer}
+.oset:hover{border-color:var(--accent)} .oset:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.oset .ot{align-items:center}
+.ogrd{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;font:700 18px var(--f-display);border:2px solid currentColor;flex:none}
+.ogrd.g0{color:var(--muted)} .ogrd.g1{color:var(--teal)} .ogrd.g2{color:var(--water)} .ogrd.g3{color:var(--dark)} .ogrd.g4{color:var(--accent);background:var(--accent-soft)}
+/* dungeons */
+.odngs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.odng .oscore{padding:0 14px 10px}
+.odng.gk .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--water) 20%,transparent),transparent)}
+.odng.dl .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--fire) 20%,transparent),transparent)}
+.odng.nc .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--dark) 20%,transparent),transparent)}
+.odng.sf .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--wind) 22%,transparent),transparent)}
+.odng.pc .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--teal) 22%,transparent),transparent)}
+.ocollrow{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.ocollrow > .lbl{width:90px}
+.ochips{display:flex;gap:6px;flex-wrap:wrap}
+.ochip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:13px}
+.ochip b{font-variant-numeric:tabular-nums}
+.ofarm{display:flex;align-items:baseline;gap:6px 12px;flex-wrap:wrap;padding:10px 14px;border-radius:10px;background:var(--accent-soft);border:1px solid var(--accent)}
+.ofarm .lbl{color:var(--accent)} .ofarm b{font:600 18px var(--f-display);letter-spacing:.02em}
+@media (max-width:720px){ .ocoll,.orun2{grid-template-columns:1fr} .osets{grid-template-columns:1fr} .oname{font-size:24px} .ocard .big{font-size:26px} }

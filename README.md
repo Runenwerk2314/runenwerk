@@ -2,7 +2,7 @@
 
 Free rune optimizer for **Summoners War: Sky Arena**. Load the JSON file from the [SW Exporter](https://github.com/Xzandro/sw-exporter) and Runenwerk shows you:
 
-- **Overview**: efficiency distribution, sets, speed substats, best runes
+- **Overview**: account dashboard from your export: profile, resources, Nat 5★ collection, World Arena / Arena / guild records, rune and artifact verdicts (keep, gem, power-up, sell) with an adjustable keep line, set quality, Cairos rune and artifact pool scores (own D–S grades) and a "farm next" hint
 - **Runes**: every rune with efficiency and max efficiency, filterable
 - **Monsters**: final stats with runes; a click shows portrait, leader skill and skills (including your skill levels)
 - **Bestiary**: search every monster and filter by element, stars, type, awakening, source, owned/missing, buffs/debuffs, skill properties and leader skill

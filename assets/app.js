@@ -70,7 +70,7 @@ function sanitize(raw){
     for(const a of (u.artifacts||[])){ const t=a.pri_effect&&a.pri_effect[0], v=a.pri_effect?a.pri_effect[1]:0; if(t===100)art.hp+=v; if(t===101)art.atk+=v; if(t===102)art.def+=v; }
     units.push({id:u.unit_id, master:u.unit_master_id, name:monsterName(u.unit_master_id), el:u.attribute, stars:u.class, level:u.unit_level,
       base:{hp:u.con*15, atk:u.atk, def:u.def, spd:u.spd, cr:u.critical_rate, cd:u.critical_damage, res:u.resist, acc:u.accuracy}, art,
-      skills:(u.skills||[]).map(s=>[s[0],s[1]]), storage:stoIds.has(u.building_id), relic:(u.relics||[]).map(addRelic).find(Boolean)||0});
+      skills:(u.skills||[]).map(s=>[s[0],s[1]]), storage:stoIds.has(u.building_id), created:u.create_time||"", relic:(u.relics||[]).map(addRelic).find(Boolean)||0});
     for(const r of (u.runes||[])) runes.push(normRune(r, u.unit_id));
   }
   for(const r of raw.runes) runes.push(normRune(r, 0));
@@ -79,7 +79,17 @@ function sanitize(raw){
   // grindstones only (craft_type 2 normal, 4 immemorial = any set, 6 ancient); craft_type_id = set·10000 + stat·100 + rank
   const grinds=(raw.rune_craft_item_list||[]).filter(c=>[2,4,6].includes(c.craft_type)).map(c=>({set:Math.floor(c.craft_type_id/10000), stat:Math.floor(c.craft_type_id/100)%100, rank:c.craft_type_id%100, ancient:c.craft_type===6, n:c.amount||1}));
   const w = raw.wizard_info||{};
-  return {wizard:{name:w.wizard_name||"Unknown", level:w.wizard_level||0}, units, runes, arts, relics, grinds, demo:false};
+  return {wizard:{name:w.wizard_name||"Unknown", level:w.wizard_level||0}, profile:profileOf(raw), units, runes, arts, relics, grinds, demo:false};
+}
+// overview header: only counters and records (no IDs, tokens, chat texts or member lists)
+function profileOf(raw){
+  const w=raw.wizard_info||{}, g=raw.guild&&raw.guild.guild_info, pv=raw.pvp_info, rt=raw.rtpvp_info, rs=raw.rtpvp_season_info||{};
+  const rep=(raw.unit_list.find(u=>u.unit_id===w.rep_unit_id)||{}).unit_master_id||0, n=v=>typeof v==="number"?v:null;
+  return {rep, at:n(raw.tvalue),
+    guild: g ? {name:String(g.name||""), level:n(g.level), members:n(g.member_now), max:n(g.member_max), xp:n(g.experience)} : null,
+    res: {mana:n(w.wizard_mana), crystal:n(w.wizard_crystal), energy:n(w.wizard_energy), energyMax:n(w.energy_max), wings:n(w.arena_energy), wingsMax:n(w.arena_energy_max), glory:n(w.honor_point), guildPts:n(w.guild_point)},
+    arena: pv ? {w:n(pv.arena_win), l:n(pv.arena_lose), score:n(pv.arena_score), rating:n(pv.rating_id)} : null,
+    rta: rt ? {season:n(rs.current_season), begin:n(rs.current_season_begin), end:n(rs.current_season_end), w:n(rt.win_count), l:n(rt.lose_count), d:n(rt.draw_count), rating:n(rt.rtpvp_rating_id), score:n(rt.rtpvp_score), rank:n(rt.rank)} : null};
 }
 
 /* ---------- demo account (synthetic, clearly marked) ---------- */
@@ -245,21 +255,7 @@ function histogram(values, lo, hi, step, label){
 /* ---------- views ---------- */
 function renderAll(){ renderOverview(); fillRuneFilters(); renderRunes(true); fillArtFilters(); renderArts(true); renderMonsters(); fillOptimizer(); renderSavedStrip(); updLockNote(); if(window.Bestiary) Bestiary.refreshOwned(); }
 
-function renderOverview(){
-  const R=DB.runes, R12=R.filter(r=>r.level>=12);
-  const inv=R.filter(r=>!r.unit);
-  const kp=[["Monsters",DB.units.length],["Runes",R.length],["In inventory",inv.length],["Avg. efficiency (+12)",pct(avgEff(R12))+"%"],["Runes ≥ 100%",R12.filter(r=>r.eff>=100).length],["Speed subs ≥ 20",R.filter(r=>r.subs.some(s=>s.t===8&&s.v+s.grind>=20)).length]];
-  document.getElementById("kpis").innerHTML = kp.map(([l,v])=>`<div class="kpi"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div></div>`).join("");
-  document.getElementById("histEff").innerHTML = histogram(R12.map(r=>r.eff),40,125,5,"%");
-  const sp=[]; for(const r of R) for(const s of r.subs) if(s.t===8) sp.push(s.v+s.grind);
-  document.getElementById("histSpd").innerHTML = histogram(sp,0,34,2," SPD");
-  const bySet={}; for(const r of R12){ (bySet[r.set]=bySet[r.set]||[]).push(r); }
-  const rows=Object.entries(bySet).sort((a,b)=>b[1].length-a[1].length), mx=Math.max(1,...rows.map(r=>r[1].length));
-  document.getElementById("setBars").innerHTML = rows.map(([s,rs])=>`<div class="barrow"><span>${esc(setName(+s))}</span><div class="track"><div class="fill" style="width:${rs.length/mx*100}%"></div></div><span class="n">${rs.length} · ${pct(avgEff(rs))}%</span></div>`).join("");
-  const top=[...R].sort((a,b)=>b.eff-a.eff).slice(0,8);
-  document.getElementById("topRunes").innerHTML = `<thead><tr><th>Set</th><th>Slot</th><th>Main</th><th class="num">Eff.</th><th>Location</th></tr></thead><tbody>${top.map(r=>`<tr><td>${esc(setName(r.set))}</td><td>${r.slot}</td><td>${esc(mainTxt(r))}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td>${esc(runeLoc(r))}</td></tr>`).join("")}</tbody>`;
-}
-
+function renderOverview(){ if(window.Overview) Overview.render(); }
 let runeShown=100;
 function fillRuneFilters(){
   const sets=[...new Set(DB.runes.map(r=>r.set))].sort((a,b)=>setName(a).localeCompare(setName(b)));
@@ -273,7 +269,8 @@ function renderRunes(reset){
   if(reset) runeShown=100;
   const g=id=>document.getElementById(id).value;
   const fs=selSets(), fg=g("fGrade"), sl=g("fSlot"), fm=g("fMain"), fl=g("fLoc"), fsub=g("fSub"), mn=+g("fMin")||0;
-  let L=DB.runes.filter(r=>(!fs||fs.has(r.set))&&(!fg||r.grade==fg)&&(!sl||r.slot==sl)&&(!fm||r.main[0]==fm)&&(!fl||(fl==="inv"?!r.unit:!!r.unit))&&(!fsub||r.subs.some(s=>s.t==fsub)||(r.innate&&r.innate[0]==fsub))&&r.eff>=mn);
+  const fv=g("fVerdict"), vf=fv&&window.Overview?Overview.runeVerdictFn():null;
+  let L=DB.runes.filter(r=>(!vf||vf(r)===fv)&&(!fs||fs.has(r.set))&&(!fg||r.grade==fg)&&(!sl||r.slot==sl)&&(!fm||r.main[0]==fm)&&(!fl||(fl==="inv"?!r.unit:!!r.unit))&&(!fsub||r.subs.some(s=>s.t==fsub)||(r.innate&&r.innate[0]==fsub))&&r.eff>=mn);
   const mine=!!(document.getElementById("rMyStones")||{}).checked, gp=r=>grindPot(r,mine);
   // default order: efficiency, highest first; a sort chip overrides it (runes without that substat go last)
   L.sort((a,b)=>b.eff-a.eff);
@@ -365,7 +362,8 @@ function renderArts(reset){
   if(reset) artShown=100;
   const g=id=>document.getElementById(id).value, A=DB.arts||[];
   const ty=g("aType"), ks=selKinds(), mn=g("aMain"), gr=g("aGrade"), lo=g("aLoc"), ef=+g("aEff")||0, me=+g("aMin")||0;
-  let L=A.filter(a=>(!ty||a.kind==ty)&&(!ks||ks.has(artKindKey(a)))&&(!mn||a.main[0]==mn)&&(!gr||a.grade==gr)&&(!lo||(lo==="inv"?!a.unit:!!a.unit))&&(!ef||a.subs.some(x=>x[0]===ef))&&artEff(a)>=me);
+  const av=g("aVerdict"), avf=av&&window.Overview?Overview.artVerdictFn():null;
+  let L=A.filter(a=>(!avf||avf(a)===av)&&(!ty||a.kind==ty)&&(!ks||ks.has(artKindKey(a)))&&(!mn||a.main[0]==mn)&&(!gr||a.grade==gr)&&(!lo||(lo==="inv"?!a.unit:!!a.unit))&&(!ef||a.subs.some(x=>x[0]===ef))&&artEff(a)>=me);
   L.sort((a,b)=>artEff(b)-artEff(a));
   if(artSort.key&&artSort.dir){ const val=new Map(L.map(a=>[a,artSortVal(a,artSort.key)])), dir=artSort.dir;
     L.sort((a,b)=>{ const x=val.get(a), y=val.get(b); if(x==null||y==null) return (x==null)-(y==null); return dir*(x-y); }); }
@@ -391,7 +389,7 @@ document.getElementById("artSort").addEventListener("click",e=>{
   if(artSort.key!==k) artSort={key:k, dir:-1}; else if(artSort.dir===-1) artSort.dir=1; else artSort={key:null, dir:0};
   renderArts(true);
 });
-["aType","aMain","aGrade","aLoc","aMin"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderArts(true)));
+["aType","aMain","aGrade","aLoc","aMin","aVerdict"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderArts(true)));
 document.getElementById("aEff").addEventListener("input",()=>{ if(artSort.key==="sel"&&!document.getElementById("aEff").value) artSort={key:null,dir:0}; renderArts(true); });
 document.getElementById("aKind").addEventListener("change",()=>{ updKindSum(); renderArts(true); });
 document.getElementById("aKind").addEventListener("click",e=>{ if(!e.target.closest("[data-all]")) return; document.querySelectorAll("#aKind input").forEach(i=>i.checked=false); updKindSum(); renderArts(true); });
@@ -997,7 +995,7 @@ const forgetData=()=>{ try{localStorage.removeItem("runenwerk.data"); localStora
 document.getElementById("forgetBtn").addEventListener("click",forgetData);
 document.getElementById("forgetTop").addEventListener("click",forgetData);
 
-["fGrade","fSlot","fMain","fLoc","fSub","fMin"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderRunes(true)));
+["fGrade","fSlot","fMain","fLoc","fSub","fMin","fVerdict"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderRunes(true)));
 document.getElementById("moreRunes").addEventListener("click",()=>{ runeShown+=100; renderRunes(false); });
 ["mSearch","mStars","mRuned"].forEach(id=>document.getElementById(id).addEventListener("input",renderMonsters));
 const openUnit=id=>{ showTab("optimizer"); document.getElementById("oSearch").value=""; closePicker(); selectUnit(id); };
