@@ -59,10 +59,12 @@ const TeamBuilder = (() => {
   // fastest enemy and highest RES in the whole dungeon (all waves): the team should outspeed and out-ACC all of them
   const topOf = cid => { const d=DUN&&DUN.dungeons.find(x=>x.id===cid); if(!d||!d.enemies.length) return null;
     const by=k=>d.enemies.reduce((a,e)=>e[k]>a[k]?e:a); return {fast:by("spd"), res:by("res")}; };
-  // in-battle bonus for monster u: leader skill of monster #1 (General, Dungeon, or its element) + element advantage vs the dungeon
+  // the team's leader: chosen with the crown (from the preset's leader on import), else monster #1. Independent of the rune priority.
+  const leaderUnit = () => { const t=team(), list=units(); return list.find(u=>u.id===t.leader) || list[0] || null; };
+  // in-battle bonus for monster u: leader skill of the leader (General, Dungeon, or its element) + element advantage vs the dungeon
   function bonusFor(u){
     const vec=new Array(8).fill(0), parts=[]; if(!cstate(S.cur).opts.lead) return {vec, parts};
-    const L=units()[0], m=L&&MONSTERS.get(L.master), ls=m&&m.leader, k=ls?LEAD_STAT[ls.stat]:undefined;
+    const L=leaderUnit(), m=L&&MONSTERS.get(L.master), ls=m&&m.leader, k=ls?LEAD_STAT[ls.stat]:undefined;
     if(ls&&k!==undefined&&(ls.area==="General"||ls.area==="Dungeon"||(ls.area==="Element"&&ls.element===ELEM[u.el]))){
       const base=[u.base.hp,u.base.atk,u.base.def,u.base.spd][k];
       vec[k]+= k<4 ? base*ls.amount/100 : ls.amount;
@@ -112,7 +114,7 @@ const TeamBuilder = (() => {
       <div class="statgrid mmgrid tbmm">${mm}</div>${hints}</div>`;
   }
   const btn=(act,on,label,icon,dis)=>`<button type="button" class="bact${on?" on":""}" data-act="${act}" aria-pressed="${!!on}" title="${esc(label)}" aria-label="${esc(label)}"${dis?" disabled":""}><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></button>`;
-  const ICON_UP='<path d="M12 5l7 8h-5v6h-4v-6H5z"/>', ICON_DOWN='<path d="M12 19l-7-8h5V5h4v6h5z"/>', ICON_X='<path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4L12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/>';
+  const ICON_CROWN='<path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 12H5z"/>', ICON_UP='<path d="M12 5l7 8h-5v6h-4v-6H5z"/>', ICON_DOWN='<path d="M12 19l-7-8h5V5h4v6h5z"/>', ICON_X='<path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4L12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/>';
   function refRunes(u){ const ids=team().ref[u.id]; return ids ? ids.map(id=>runeById.get(id)).filter(Boolean).sort((a,b)=>a.slot-b.slot) : u.runes; }
   function runeCard(r, u){
     const else_=lockedElsewhere(r.id,false);
@@ -148,9 +150,9 @@ const TeamBuilder = (() => {
     } else {
       body = `<div class="statline">${statCells(cur)}</div>${metricCells(cur,null,curAp,null,u)}<p class="note">${esc(refFrom[0].toUpperCase()+refFrom.slice(1))}. Optimize the team to get a build.</p>`;
     }
-    const acts=`<span class="bacts">${b?btn("lock",!!locked,locked?`Unlock (frees these runes for the rest of the ${content().short} team)`:`Lock this build for ${content().short}`,locked?ICON_LOCK:ICON_UNLOCK):""}${btn("up",false,"Move up (earlier = first pick of runes)",ICON_UP,i===0)}${btn("down",false,"Move down",ICON_DOWN,i===n-1)}${btn("del",false,"Remove from the team",ICON_X)}</span>`;
+    const isL=leaderUnit()===u, acts=`<span class="bacts">${btn("leader",isL,isL?"Leader of this team (its leader skill counts for everyone)":"Make this monster the leader",ICON_CROWN)}${b?btn("lock",!!locked,locked?`Unlock (frees these runes for the rest of the ${content().short} team)`:`Lock this build for ${content().short}`,locked?ICON_LOCK:ICON_UNLOCK):""}${btn("up",false,"Move up (earlier = first pick of runes)",ICON_UP,i===0)}${btn("down",false,"Move down",ICON_DOWN,i===n-1)}${btn("del",false,"Remove from the team",ICON_X)}</span>`;
     return `<article class="build tbslot${locked?" tblocked":""}" data-u="${u.id}">
-      <div class="buildhead"><span class="rank">#${i+1}</span>${unitPortrait(u)}<div class="bhtxt"><strong class="tbname">${esc(u.name)}</strong><span class="note tbsum">${esc(cfgSummary(c))}</span></div>${acts}</div>
+      <div class="buildhead"><span class="rank">#${i+1}</span>${unitPortrait(u)}<div class="bhtxt"><strong class="tbname">${esc(u.name)}${leaderUnit()===u?' <span class="tbtag lk">Leader</span>':""}</strong><span class="note tbsum">${esc(cfgSummary(c))}</span></div>${acts}</div>
       ${bn.parts.length?`<p class="note tblead">In battle: ${esc(bn.parts.join(" · "))}. All stats here include it.</p>`:""}
       <details class="tbdet"${b?"":" open"}><summary>Goal, sets &amp; stats</summary>${cfgHtml(u,c)}</details>
       ${body}</article>`;
@@ -200,7 +202,7 @@ const TeamBuilder = (() => {
   function importDeck(key){
     const [ty,sq]=key.split(":").map(Number), d=(DB.decks||[]).find(x=>x.type===ty&&x.seq===sq); if(!d) return;
     const t=team(), c=content(), ids=d.units.filter((id,i,a)=>a.indexOf(id)===i).slice(0,MAX);
-    t.units=ids; t.ref={}; for(const id of ids){ cfgOf(id); if(d.equip[id]&&d.equip[id].r.length) t.ref[id]=d.equip[id].r.slice(); }
+    t.units=ids; t.leader=d.leader&&ids.includes(d.leader)?d.leader:ids[0]||0; t.ref={}; for(const id of ids){ cfgOf(id); if(d.equip[id]&&d.equip[id].r.length) t.ref[id]=d.equip[id].r.slice(); }
     t.from=d.type===24&&Math.floor(d.seq/100)===c.deck?`${c.short} preset ${d.seq%100}`:`preset ${d.type}-${d.seq}`;
     delete R[S.cur]; save(); renderTeam(); renderContent();
     $("tbPresetBox").open=false;
@@ -215,6 +217,7 @@ const TeamBuilder = (() => {
     const i=t.units.indexOf(uid), act=bt.dataset.act;
     if(act==="up"&&i>0){ [t.units[i-1],t.units[i]]=[t.units[i],t.units[i-1]]; }
     else if(act==="down"&&i<t.units.length-1){ [t.units[i+1],t.units[i]]=[t.units[i],t.units[i+1]]; }
+    else if(act==="leader"){ t.leader=uid; delete R[S.cur]; }
     else if(act==="del"){ t.units.splice(i,1); delete st.builds[uid]; delete t.ref[uid]; if(R[S.cur]) delete R[S.cur][uid]; }
     else if(act==="lock"){ if(st.builds[uid]) delete st.builds[uid]; else { const r=(R[S.cur]||{})[uid]; if(r&&r.b) lockBuild(uid,r.b); } }
     save(); renderTeam(); renderContent();
