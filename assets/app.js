@@ -424,6 +424,7 @@ function fillOptimizer(){
   mk("oTowers","t_",["hp","atk","def","spd","cd"],{labels:["HP","ATK","DEF","SPD","CRI Dmg"],step:1,val:()=>0});
   const setOpts=`<option value="">– any –</option>`+Object.entries(SETS).filter(([,v])=>v[1]>0).sort((a,b)=>a[1][0].localeCompare(b[1][0])).map(([k,v])=>`<option value="${k}">${esc(v[0])} (${v[1]})</option>`).join("");
   ["oSet1","oSet2","oSet3"].forEach(id=>document.getElementById(id).innerHTML=setOpts);
+  document.getElementById("oAltBox").innerHTML=""; updSetLimits();
   document.querySelectorAll(".chips[data-slot]").forEach(el=>{
     const s=+el.dataset.slot, opts={2:[2,4,6,8,1,3,5],4:[2,4,6,9,10,1,3,5],6:[2,4,6,11,12,1,3,5]}[s];
     el.innerHTML=opts.map(t=>`<button type="button" class="chip" aria-pressed="false" data-t="${t}">${esc(STATN[t])}</button>`).join("");
@@ -704,8 +705,9 @@ const artChoice = side => (document.querySelector(`[data-art="${side}"] [aria-pr
 function readOptions(){
   const num=id=>{const v=document.getElementById(id).value; return v===""?null:+v;};
   const sets=["oSet1","oSet2","oSet3"].map(id=>+document.getElementById(id).value).filter(Boolean);
+  const altA=[...document.querySelectorAll("#oAltBox select")].map(s=>+s.value).filter(Boolean);
   const mains={}; document.querySelectorAll(".chips[data-slot]").forEach(el=>{ const on=[...el.querySelectorAll('[aria-pressed="true"]')].map(b=>+b.dataset.t); if(on.length) mains[el.dataset.slot]=on; });
-  return { sets, noBroken:document.getElementById("oNoBroken").checked, mains,
+  return { sets, altA, noBroken:document.getElementById("oNoBroken").checked, mains,
     mins:VK.map(k=>num("min_"+k)), maxs:VK.map(k=>num("max_"+k)), weights:VK.map(k=>+document.getElementById("w_"+k).value||0), wEff:+document.getElementById("w_eff").value||0,
     others:document.getElementById("oOthers").checked, invOnly:document.getElementById("oInvOnly").checked, useLocked:document.getElementById("oUseLocked").checked, stoOnly:document.getElementById("oStoOnly").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, dominated:document.getElementById("oDominated").checked, sim15:document.getElementById("oSim15").checked, topK:+document.getElementById("oTop").value, towers:towersVal(), goal:document.getElementById("oGoal").value,
     artOpt:document.getElementById("oArtOpt").checked, artE:artChoice("E"), artA:artChoice("A"), artR:artChoice("R") };
@@ -797,27 +799,38 @@ function runJob(msg, cb){
   return {promise, cancel, threads:W};
 }
 let optJob=null;
-function runOptimizer(ev){
+async function runOptimizer(ev){
   ev.preventDefault(); if(!selUnit) return;
   const o=readOptions(), u=selUnit, g=selSkill();
-  const {msg, total, before, art, cands}=buildJob(u,o,g);
+  // Set A alternatives: one search per variant (Set A choice + Set B / C), results merged
+  const rest=o.sets.slice(1), A=[...new Set([+document.getElementById("oSet1").value, ...o.altA].filter(Boolean))];
+  const B=[+document.getElementById("oSet2").value, +document.getElementById("oSet3").value].filter(Boolean);
+  const variants = A.length>1 ? A.map(a=>[a,...B]).filter(v=>v.reduce((x,y)=>x+SETS[y][1],0)<=6) : [o.sets];
   stopWorkers();
   const status=document.getElementById("oStatus"), prog=document.getElementById("oProg");
   document.getElementById("oRun").disabled=true; document.getElementById("oStop").disabled=false;
   const t0=performance.now(); prog.style.width="0";
-  const combo=`${bigNum(total)} combinations`, simNote=o.sim15?" · +15 simulated":"";
-  const artTxt = o.artOpt ? ` · artifacts: ${art.kept[0]} element × ${art.kept[1]} archetype × ${art.relicN} relics left of ${art.counts[0]} × ${art.counts[1]} × ${art.relicAll} (only the best in some effect stay)` : "";
-  document.getElementById("oCombos").textContent = `${combo} · ${cands.map(c=>c.length).join(" / ")} runes per slot${o.dominated&&before>total?` (${bigNum(before)} before removing dominated runes)`:""}${artTxt}`;
-  const job=runJob(msg,{onProgress:(p,v)=>{ prog.style.width=(p*100)+"%"; status.textContent=`Searching with ${job.threads} threads · ${fmt(v)} builds checked`; }});
-  optJob=job; status.textContent=`Searching with ${job.threads} threads …`;
-  const gv=o.goal;
-  job.promise.then(({top, proven, empty, visited:v, cancelled})=>{
-    if(cancelled||optJob!==job) return; optJob=null;
-    prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
-    const secs=((performance.now()-t0)/1000).toFixed(1);
-    status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${proven?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(v)} checked in full, the rest ruled out by math)${simNote}` : (empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-    lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; lastRunOpts={useLocked:!!o.useLocked}; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); resShown=50; resultSession=null; resultLockSig=lockSig(selUnit.id); renderResults(top);
-  });
+  const simNote=o.sim15?" · +15 simulated":"", gv=o.goal, n=variants.length;
+  const keyOf=b=>b.ids.slice().sort((x,y)=>x-y).join(","), merged=new Map();
+  let totalAll=0, visitedAll=0, provenAll=true, emptyAll=true;
+  for(let vi=0; vi<n; vi++){
+    const ov={...o, sets:variants[vi]}, {msg, total, before, art, cands}=buildJob(u,ov,g); totalAll+=total;
+    const vlabel = n>1 ? `${variants[vi].map(setName).join(" + ")} (${vi+1}/${n}) · ` : "";
+    const artTxt = o.artOpt ? ` · artifacts: ${art.kept[0]} element × ${art.kept[1]} archetype × ${art.relicN} relics left of ${art.counts[0]} × ${art.counts[1]} × ${art.relicAll} (only the best in some effect stay)` : "";
+    document.getElementById("oCombos").textContent = `${vlabel}${bigNum(total)} combinations · ${cands.map(c=>c.length).join(" / ")} runes per slot${o.dominated&&before>total?` (${bigNum(before)} before removing dominated runes)`:""}${artTxt}`;
+    const job=runJob(msg,{onProgress:(p,v)=>{ prog.style.width=((vi+p)/n*100)+"%"; status.textContent=`${vlabel}Searching with ${job.threads} threads · ${fmt(visitedAll+v)} builds checked`; }});
+    optJob=job; status.textContent=`${vlabel}Searching with ${job.threads} threads …`;
+    const r=await job.promise;
+    if(r.cancelled||optJob!==job) return;
+    visitedAll+=r.visited; provenAll=provenAll&&r.proven; if(!r.empty) emptyAll=false;
+    for(const b of r.top){ const k=keyOf(b); if(!merged.has(k)||merged.get(k).sc<b.sc) merged.set(k,b); }
+  }
+  optJob=null;
+  const top=[...merged.values()].sort((a,b)=>b.sc-a.sc).slice(0,o.topK), combo=`${bigNum(totalAll)} combinations${n>1?` in ${n} set variants`:""}`;
+  prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
+  const secs=((performance.now()-t0)/1000).toFixed(1);
+  status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${provenAll?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(visitedAll)} checked in full, the rest ruled out by math)${simNote}` : (emptyAll?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
+  lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; lastRunOpts={useLocked:!!o.useLocked}; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); resShown=50; resultSession=null; resultLockSig=lockSig(selUnit.id); renderResults(top);
 }
 function stopWorkers(){ if(optJob){ optJob.cancel(); optJob=null; } }
 function bigNum(x){ if(x<1e4) return fmt(x); const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1e3,"thousand"]]; for(const [d,n] of u) if(x>=d) return (x/d).toFixed(x/d<10?1:0)+" "+n; return fmt(x); }
@@ -1125,10 +1138,19 @@ document.getElementById("optForm").addEventListener("click",e=>{ const b=e.targe
 document.getElementById("optForm").addEventListener("submit",runOptimizer);
 // set fields: at most 6 pieces (one 4-set + one 2-set, or three 2-sets); options that don't fit with the other two fields are disabled
 function updSetLimits(){
-  const ids=["oSet1","oSet2","oSet3"], pc=id=>{ const v=+document.getElementById(id).value; return v?(SETS[v]||[0,0])[1]:0; };
-  for(const id of ids){ const other=ids.filter(x=>x!==id).reduce((a,x)=>a+pc(x),0), el=document.getElementById(id);
-    for(const op of el.options){ if(!op.value) continue; const bad=SETS[op.value][1]+other>6&&op.value!==el.value; op.disabled=bad; } }
+  const pcV=v=>+v?(SETS[v]||[0,0])[1]:0, A=[document.getElementById("oSet1"), ...document.querySelectorAll("#oAltBox select")], B=document.getElementById("oSet2"), C=document.getElementById("oSet3");
+  const aP=Math.max(0,...A.map(s=>pcV(s.value))), lim=(el,other)=>{ for(const op of el.options){ if(!op.value) continue; op.disabled=SETS[op.value][1]+other>6&&op.value!==el.value; } };
+  for(const el of A) lim(el, pcV(B.value)+pcV(C.value)); lim(B, aP+pcV(C.value)); lim(C, aP+pcV(B.value));
+  document.getElementById("oAddAlt").hidden=!+document.getElementById("oSet1").value;
 }
+// Set A alternatives ("Fatal or Rage"): one search per variant, the result lists are merged
+document.getElementById("oAddAlt").addEventListener("click",()=>{
+  const row=document.createElement("div"); row.className="slotrow";
+  row.innerHTML=`<span class="lbl">or</span><span style="display:flex;gap:6px;align-items:center"><select aria-label="Set A alternative">${document.getElementById("oSet1").innerHTML}</select><button type="button" class="linkbtn" data-rmalt="1" aria-label="Remove this alternative">remove</button></span>`;
+  row.querySelector("select").value=""; document.getElementById("oAltBox").appendChild(row); updSetLimits(); row.querySelector("select").focus();
+});
+document.getElementById("oAltBox").addEventListener("click",e=>{ if(e.target.closest("[data-rmalt]")){ e.target.closest(".slotrow").remove(); updSetLimits(); } });
+document.getElementById("oAltBox").addEventListener("change",updSetLimits);
 ["oSet1","oSet2","oSet3"].forEach(id=>document.getElementById(id).addEventListener("change",updSetLimits));
 document.getElementById("oStop").addEventListener("click",()=>{ stopWorkers(); document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true; document.getElementById("oStatus").textContent="Cancelled."; });
 
