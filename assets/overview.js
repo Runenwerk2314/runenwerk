@@ -4,12 +4,13 @@
    and use only this account's data; there is no comparison with other players. */
 const Overview = (() => {
   const $ = id => document.getElementById(id);
-  // rating ids: tier·1000 + level (1–3); 1 Beginner, 2 Challenger, 3 Fighter, 4 Conqueror, 5 Punisher, 6 Guardian, 7 Legend
-  const TIERS = {2:"Challenger",3:"Fighter",4:"Conqueror",5:"Punisher",6:"Guardian"};
-  const RATING = {1001:"Beginner",7001:"Legend"};
+  // rating ids: tier·1000 + level (1–3); 1 Challenger, 2 Fighter, 3 Conqueror, 4 Punisher, 5 Guardian, 6001 Legend
+  // (checked in-game by Momo: RTA 3002 = Conqueror II)
+  const TIERS = {1:"Challenger",2:"Fighter",3:"Conqueror",4:"Punisher",5:"Guardian"};
+  const RATING = {6001:"Legend"};
   for(const [t,n] of Object.entries(TIERS)) [1,2,3].forEach(l=>RATING[t*1000+l]=n+" "+"I".repeat(l));
   const ratingName = id => RATING[id] || (id ? "Rank "+id : "Unranked");
-  // in-game emblem (images/ranks/<tier>-<level>.png); Beginner, Legend and unknown ids stay text
+  // in-game emblem (images/ranks/<tier>-<level>.png); Legend and unknown ids stay text
   const ratingEmblem = (id, size) => { const t=TIERS[Math.floor(id/1000)], l=id%1000, n=esc(ratingName(id));
     return t&&l>=1&&l<=3 ? `<img class="oemb" src="images/ranks/${t.toLowerCase()}-${l}.png" alt="${n}" title="${n}" height="${size}">` : `<span class="orank">${n}</span>`; };
   // rune sets per Cairos dungeon (B12), artifact dungeons by artifact kind
