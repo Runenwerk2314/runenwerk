@@ -4,9 +4,14 @@
    and use only this account's data; there is no comparison with other players. */
 const Overview = (() => {
   const $ = id => document.getElementById(id);
-  const RATING = {1001:"Beginner",2001:"Fighter I",2002:"Fighter II",2003:"Fighter III",3001:"Conqueror I",3002:"Conqueror II",3003:"Conqueror III",
-    4001:"Punisher I",4002:"Punisher II",4003:"Punisher III",5001:"Guardian I",5002:"Guardian II",5003:"Guardian III",6001:"Legend"};
+  // rating ids: tier·1000 + level (1–3); 1 Beginner, 2 Challenger, 3 Fighter, 4 Conqueror, 5 Punisher, 6 Guardian, 7 Legend
+  const TIERS = {2:"Challenger",3:"Fighter",4:"Conqueror",5:"Punisher",6:"Guardian"};
+  const RATING = {1001:"Beginner",7001:"Legend"};
+  for(const [t,n] of Object.entries(TIERS)) [1,2,3].forEach(l=>RATING[t*1000+l]=n+" "+"I".repeat(l));
   const ratingName = id => RATING[id] || (id ? "Rank "+id : "Unranked");
+  // in-game emblem (images/ranks/<tier>-<level>.png); Beginner, Legend and unknown ids stay text
+  const ratingEmblem = (id, size) => { const t=TIERS[Math.floor(id/1000)], l=id%1000, n=esc(ratingName(id));
+    return t&&l>=1&&l<=3 ? `<img class="oemb" src="images/ranks/${t.toLowerCase()}-${l}.png" alt="${n}" title="${n}" height="${size}">` : `<span class="orank">${n}</span>`; };
   // rune sets per Cairos dungeon (B12), artifact dungeons by artifact kind
   const RUNE_DUNGEONS = [
     {key:"gk", name:"Giant's Keep", sets:[1,3,4,8,10]},
@@ -109,7 +114,7 @@ const Overview = (() => {
       <div class="otiles">
         <button type="button" class="otile" data-go="runes"><span class="lbl">Runes · best 100</span><span class="big">${pct(avgTop)}%</span><span class="note">${fmt(R.length)} runes · avg efficiency of your best 100 (+12)</span></button>
         <button type="button" class="otile" data-go="artifacts"><span class="lbl">Artifacts · best 100</span><span class="big">${A.length?pct(aAvg)+"%":"–"}</span><span class="note">${fmt(A.length)} artifacts · avg efficiency of your best 100</span></button>
-        <div class="otile"><span class="lbl">RTA · World Arena</span><span class="big">${rt?esc(ratingName(rt.rating)):"–"}</span><span class="note">${rt?`Season ${esc(rt.season)} · ${num(rt.w)}W ${num(rt.l)}L`:(DB.demo?"Load your JSON to see PvP data":"Load your JSON again to see PvP data")}</span></div>
+        <div class="otile"><span class="lbl">RTA · World Arena</span><span class="orankrow">${rt?ratingEmblem(rt.rating,44)+`<span class="big">${esc(ratingName(rt.rating))}</span>`:`<span class="big">–</span>`}</span><span class="note">${rt?`Season ${esc(rt.season)} · ${num(rt.w)}W ${num(rt.l)}L`:(DB.demo?"Load your JSON to see PvP data":"Load your JSON again to see PvP data")}</span></div>
       </div></div>`;
   }
   function resources(P){
@@ -136,11 +141,11 @@ const Overview = (() => {
   function pvp(P){
     const rt=P&&P.rta, ar=P&&P.arena, g=P&&P.guild;
     if(!rt&&!ar&&!g) return DB.demo?"":`<div class="ocard">${head("PvP","Load your JSON again to see World Arena, Arena and guild data.")}</div>`;
-    const card=(title,sub,badge,big,stats,cls)=>`<div class="opvp ${cls}"><div class="ot"><div><b>${esc(title)}</b><span class="note">${sub}</span></div><div class="r">${big!=null?`<span class="big">${big}</span>`:""}<span class="orank">${badge}</span></div></div>
+    const card=(title,sub,badge,big,stats,cls)=>`<div class="opvp ${cls}"><div class="ot"><div><b>${esc(title)}</b><span class="note">${sub}</span></div><div class="r">${big!=null?`<span class="big">${big}</span>`:""}${badge}</div></div>
       <div class="o3">${stats.map(([l,v,c])=>`<div><span class="lbl">${l}</span><span class="v ${c||""}">${v}</span></div>`).join("")}</div></div>`;
     let cards="";
-    if(rt) cards+=card("World Arena",`Season ${esc(rt.season)}`,esc(ratingName(rt.rating)),rt.score?fmt(rt.score):null,[["Wins",num(rt.w),"pos"],["Losses",num(rt.l),"neg"],["Win rate",wr(rt.w||0,rt.l||0)]],"rta");
-    if(ar) cards+=card("Arena","Lifetime",esc(ratingName(ar.rating)),num(ar.score),[["Wins",num(ar.w),"pos"],["Losses",num(ar.l),"neg"],["Win rate",wr(ar.w||0,ar.l||0)]],"arena");
+    if(rt) cards+=card("World Arena",`Season ${esc(rt.season)}`,ratingEmblem(rt.rating,52),rt.score?fmt(rt.score):null,[["Wins",num(rt.w),"pos"],["Losses",num(rt.l),"neg"],["Win rate",wr(rt.w||0,rt.l||0)]],"rta");
+    if(ar) cards+=card("Arena","Lifetime",ratingEmblem(ar.rating,52),num(ar.score),[["Wins",num(ar.w),"pos"],["Losses",num(ar.l),"neg"],["Win rate",wr(ar.w||0,ar.l||0)]],"arena");
     if(g) cards+=card("Guild",esc(g.name),"",null,[["Level",num(g.level)],["Members",`${num(g.members)}<small>/${num(g.max)}</small>`],["Guild XP",num(g.xp)]],"guild");
     let strip="";
     if(rt&&rt.begin&&rt.end){
