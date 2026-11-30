@@ -474,7 +474,7 @@ function renderUnitList(){
 }
 function openPicker(){ const box=document.getElementById("oResults"); renderUnitList(); box.hidden=false; document.getElementById("oSearch").setAttribute("aria-expanded","true"); }
 function closePicker(){ document.getElementById("oResults").hidden=true; document.getElementById("oSearch").setAttribute("aria-expanded","false"); }
-function pickUnit(id){ const input=document.getElementById("oSearch"); input.value=""; pickIdx=0; closePicker(); selectUnit(id); }
+function pickUnit(id){ const input=document.getElementById("oSearch"); input.value=""; pickIdx=0; closePicker(); const moved=!selUnit||selUnit.id!==+id; if(moved) stashResults(); selectUnit(id); if(moved) Nav.push(); }
 function movePick(d){
   if(!pickList.length) return;
   const cols=Math.max(1, Math.round(document.getElementById("oResults").clientWidth / 260));
@@ -941,7 +941,7 @@ function deleteSaved(id){
   else if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop);
   if(selUnit) selectUnit(selUnit.id);
 }
-document.getElementById("savedStrip").addEventListener("click",e=>{ const x=e.target.closest(".savedx"); if(x){ deleteSaved(+x.dataset.del); return; } const b=e.target.closest(".savedpic"); if(b) showSaved(+b.dataset.unit); });
+document.getElementById("savedStrip").addEventListener("click",e=>{ const x=e.target.closest(".savedx"); if(x){ deleteSaved(+x.dataset.del); return; } const b=e.target.closest(".savedpic"); if(b&&viewSaved!==+b.dataset.unit){ showSaved(+b.dataset.unit); Nav.push(); } });
 document.getElementById("results").addEventListener("click",e=>{
   const bt=e.target.closest(".bact"); if(!bt) return; e.stopPropagation();
   const art=bt.closest(".build"), act=bt.dataset.act, u=selUnit; if(!u) return;
@@ -957,7 +957,7 @@ document.getElementById("results").addEventListener("click",e=>{
   }
   renderResults(lastTop);
 });
-document.getElementById("results").addEventListener("click",e=>{ if(e.target.closest("#backToResults")) backToResults(); });
+document.getElementById("results").addEventListener("click",e=>{ if(e.target.closest("#backToResults")){ backToResults(); Nav.push(); } });
 document.getElementById("optForm").addEventListener("click",e=>{ if(e.target.id!=="oUnlockAll") return; LOCKS={}; ALOCKS={}; saveLocks(); if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop); });
 document.getElementById("resSort").addEventListener("click",e=>{
   const c=e.target.closest(".sortchip"); if(!c||!lastTop) return;
@@ -968,13 +968,89 @@ document.getElementById("resSort").addEventListener("click",e=>{
 
 /* ---------- wiring ---------- */
 const TABS=["overview","runes","artifacts","monsters","bestiary","optimizer"];
-function showTab(t){
+let curTab="overview";
+// mode: none (restoring from history), "replace" (update this history entry), default: a new entry when the tab changes
+function showTab(t, mode){
+  const same=curTab===t; curTab=t;
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", String(b.dataset.tab===t)));
   document.querySelectorAll("section.view").forEach(s=>s.hidden = s.id!=="v-"+t);
-  if(location.hash!=="#"+t) history.replaceState(null,"","#"+t);
+  if(mode==="none") return;
+  if(mode==="replace"||same) Nav.commit(); else Nav.push();
 }
 document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("click",()=>showTab(b.dataset.tab)));
-window.addEventListener("hashchange",()=>{ const t=location.hash.slice(1); if(TABS.includes(t)) showTab(t); });
+
+/* ---------- browser back / forward ----------
+   Every navigation (tab, a click from the Overview into a filtered list, a saved build, another monster in the optimizer,
+   a monster card) is one browser history entry. The entry holds the filters, sort, list length and scroll position,
+   so Back puts the page back the way it was. Filter changes update the current entry instead of adding new ones. */
+const Nav = (()=>{
+  const FIELDS=["fGrade","fSlot","fMain","fLoc","fSub","fMin","fVerdict","aType","aMain","aGrade","aLoc","aEff","aMin","aVerdict","mSearch","mStars","mRuned"];
+  let restoring=false, timer=0, typing=false;
+  const D=document.getElementById("monDlg"); // the monster card dialog (const dlg is declared further down)
+  try{ history.scrollRestoration="manual"; }catch(e){}
+  function snap(){
+    const f={}; for(const id of FIELDS){ const el=document.getElementById(id); if(el) f[id]=el.type==="checkbox"?el.checked:el.value; }
+    f.fSet=[...document.querySelectorAll("#fSet input:checked")].map(i=>i.value);
+    f.aKind=[...document.querySelectorAll("#aKind input:checked")].map(i=>i.value);
+    return {rw:1, tab:curTab, f, rs:{...runeSort}, as:{...artSort}, rn:runeShown, an:artShown, unit:selUnit?selUnit.id:0, saved:viewSaved||0, y:Math.round(window.scrollY)};
+  }
+  const url = t => "#"+t;
+  // the current entry follows what the user changes (keeps an open monster card marked as such)
+  function commit(){ clearTimeout(timer); timer=0; typing=false; if(restoring) return; const st={...snap()}; if(history.state&&history.state.dlg) st.dlg=history.state.dlg; history.replaceState(st,"",url(st.tab)); }
+  const later = (ms, input) => { if(restoring) return; clearTimeout(timer); typing=!!input; timer=setTimeout(commit, ms); };
+  function push(extra){
+    if(restoring) return;
+    // typed text belongs to the page being left; anything else pending already shows the new page
+    if(typing) commit(); else { clearTimeout(timer); timer=0; }
+    if(history.state) history.replaceState({...history.state, y:Math.round(window.scrollY)},"",location.hash);
+    const st={...snap(), ...extra};
+    // from an open monster card the card is replaced, so Back goes to the list it was opened from
+    if(history.state&&history.state.dlg) history.replaceState(st,"",url(st.tab)); else history.pushState(st,"",url(st.tab));
+  }
+  function restoreOpt(s){
+    if(s.saved){ if(viewSaved!==s.saved&&SAVED[s.saved]&&unitById.has(s.saved)) showSaved(s.saved); return; }
+    const u=s.unit&&unitById.has(s.unit)?s.unit:0;
+    if(resultSession&&resultSession.unit===u&&(viewSaved||!selUnit||selUnit.id!==u)){ backToResults(); return; }
+    if(viewSaved){ viewSaved=0; renderSavedStrip(); if(!u||(selUnit&&selUnit.id===u)){ if(lastTop) renderResults(lastTop); else document.getElementById("results").innerHTML=""; } }
+    if(u&&(!selUnit||selUnit.id!==u)){ stashResults(); selectUnit(u); }
+  }
+  function restore(s){
+    restoring=true; clearTimeout(timer); timer=0; typing=false;
+    try{
+      const f=s.f||{};
+      for(const id of FIELDS){ const el=document.getElementById(id); if(!el||!(id in f)) continue; if(el.type==="checkbox") el.checked=!!f[id]; else el.value=f[id]; }
+      const fs=new Set(f.fSet||[]), ak=new Set(f.aKind||[]);
+      document.querySelectorAll("#fSet input").forEach(i=>i.checked=fs.has(i.value)); updSetSum();
+      document.querySelectorAll("#aKind input").forEach(i=>i.checked=ak.has(i.value)); updKindSum();
+      if(s.rs) runeSort={...s.rs}; if(s.as) artSort={...s.as};
+      renderRunes(true); if(s.rn>runeShown){ runeShown=s.rn; renderRunes(false); }
+      renderArts(true); if(s.an>artShown){ artShown=s.an; renderArts(false); }
+      renderMonsters();
+      restoreOpt(s);
+      showTab(TABS.includes(s.tab)?s.tab:"overview","none");
+      if(s.dlg){ if(!D.open){ if(s.dlg.k==="b"&&window.Bestiary) Bestiary.show(s.dlg.id); else showMonster(s.dlg.id); } }
+      else if(D.open) D.close();
+    }catch(e){ console.warn("Could not restore this view", e); }
+    requestAnimationFrame(()=>{ if(!s.dlg) window.scrollTo(0, s.y||0); restoring=false; });
+  }
+  window.addEventListener("popstate",e=>{
+    const s=e.state;
+    if(s&&s.rw){ restore(s); return; }
+    // a hash typed into the address bar
+    const t=location.hash.slice(1); if(TABS.includes(t)) showTab(t,"replace");
+  });
+  // a monster card is an entry too: Back closes it, and closing it steps back
+  function openDlg(k, id){ if(restoring) return; push({dlg:{k, id:+id}}); }
+  D.addEventListener("close",()=>{ if(!restoring&&history.state&&history.state.dlg) history.back(); });
+  // clicks and changes: handlers on the element ran already; the Overview's own document handler runs after this one
+  document.addEventListener("click",commit);
+  document.addEventListener("change",commit);
+  document.addEventListener("input",()=>later(300,true));
+  window.addEventListener("scroll",()=>{ if(!D.open) later(250); },{passive:true});
+  // after a reload the browser keeps the entry: start where the user was
+  function boot(){ const s=history.state; if(s&&s.rw) restore(s); else { const t=location.hash.slice(1); showTab(TABS.includes(t)?t:"overview","replace"); } }
+  return {commit, push, openDlg, boot};
+})();
 
 async function loadFile(file){
   try{
@@ -998,7 +1074,7 @@ document.getElementById("forgetTop").addEventListener("click",forgetData);
 ["fGrade","fSlot","fMain","fLoc","fSub","fMin","fVerdict"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderRunes(true)));
 document.getElementById("moreRunes").addEventListener("click",()=>{ runeShown+=100; renderRunes(false); });
 ["mSearch","mStars","mRuned"].forEach(id=>document.getElementById(id).addEventListener("input",renderMonsters));
-const openUnit=id=>{ showTab("optimizer"); document.getElementById("oSearch").value=""; closePicker(); selectUnit(id); };
+const openUnit=id=>{ document.getElementById("oSearch").value=""; closePicker(); if(!selUnit||selUnit.id!==+id) stashResults(); selectUnit(id); showTab("optimizer"); };
 const openDetail=id=>showMonster(+id);
 document.getElementById("monTable").addEventListener("click",e=>{ const tr=e.target.closest("tr[data-unit]"); if(tr) openDetail(tr.dataset.unit); });
 document.getElementById("monTable").addEventListener("keydown",e=>{ const tr=e.target.closest("tr[data-unit]"); if(tr&&e.key==="Enter") openDetail(tr.dataset.unit); });
@@ -1086,7 +1162,7 @@ function showMonster(id){
   const ni=document.getElementById("nickIn");
   if(ni) ni.addEventListener("change",()=>{ const n=loadNicks(), v=ni.value.trim(); if(v) n[u.id]=v; else delete n[u.id]; saveNicks(n); applyNames(DB);
     document.getElementById("monTitle").lastChild.textContent=u.name; renderOverview(); renderRunes(true); renderMonsters(); if(selUnit) selectUnit(selUnit.id); });
-  dlg.showModal();
+  dlg.showModal(); Nav.openDlg("u", u.id);
 }
 const dlg=document.getElementById("monDlg");
 document.getElementById("monClose").addEventListener("click",()=>dlg.close());
@@ -1112,5 +1188,5 @@ async function loadGameData(){
   // data saved before original grades were read: grade there is the current substat count, so don't show it
   if(saved && saved.runes && saved.runes.some(r=>!r.og)){ for(const r of saved.runes) if(!r.og) r.grade=0; saved.staleGrade=true; }
   setData(saved && saved.runes ? saved : makeDemo(), false);
-  const t=location.hash.slice(1); if(TABS.includes(t)) showTab(t);
+  Nav.boot();
 })();
