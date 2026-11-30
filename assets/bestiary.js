@@ -188,7 +188,7 @@ const Bestiary = (() => {
       </div>`;
     if (unit) document.getElementById("monOpt").onclick = () => { dlg.close(); openUnit(unit.id); };
     document.getElementById("monClose2").onclick = () => dlg.close();
-    dlg.showModal();
+    dlg.showModal(); if (typeof Nav !== "undefined") Nav.openDlg("b", m.id);
   }
 
   /* ---------- wiring ---------- */
