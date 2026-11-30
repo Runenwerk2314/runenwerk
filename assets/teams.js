@@ -1,0 +1,279 @@
+"use strict";
+/* Team Building: rune up to 5 monsters for one piece of content in one go.
+   The monsters are optimized one after the other in the order of the team (monster 1 gets first pick), and a rune or
+   artifact can be used only once inside a team. Locks belong to the content: a rune locked for the Giants team is still
+   free for the Dragons team, like the in-game preset decks. The Optimizer tab and its locks stay separate ("main build")
+   and only count here when "respect Optimizer locks" is on.
+   Stored in localStorage "runenwerk.teams": {v, cur, c:{[content]:{teams:[{units, cfg, ref, from}], builds:{[unit]:build}, opts}}}.
+   Each content keeps a list of teams so Siege / World Guild War can hold several teams later; today the UI edits teams[0]. */
+const TeamBuilder = (() => {
+  const $ = id => document.getElementById(id);
+  const CONTENTS = [
+    {id:"gk", name:"Giant's Keep", short:"Giants", deck:1},
+    {id:"dl", name:"Dragon's Lair", short:"Dragons", deck:2},
+    {id:"nc", name:"Necropolis", short:"Necro", deck:3},
+    {id:"sf", name:"Steel Fortress", short:"Steel Fortress", deck:4},
+    {id:"pc", name:"Punisher's Crypt", short:"Punisher's Crypt", deck:5},
+  ];
+  const MAX = 5;
+  const ROLES = {
+    avg:{label:"Damage (average with CRI Rate)", goal:"avg"},
+    dmg:{label:"Damage (crit hit)", goal:"dmg"},
+    spd:{label:"Speed / support", goal:"lin", w:"support"},
+    bruiser:{label:"Bruiser (HP, DEF, SPD)", goal:"lin", w:"bruiser"},
+    ehp:{label:"Tank (effective HP)", goal:"ehp"},
+    fast:{label:"Speed first", goal:"lin", w:"spd"},
+    eff:{label:"Best rune efficiency", goal:"lin", w:"eff"},
+  };
+  const DEPTHS = [[25,"Fast (25 per slot)"],[45,"Normal (45 per slot)"],[80,"Thorough (80 per slot)"],[150,"Deep (150 per slot)"]];
+  const MAINS = {2:[2,4,6,8,1,3,5], 4:[2,4,6,9,10,1,3,5], 6:[2,4,6,11,12,1,3,5]};
+  let S = lsGet("runenwerk.teams", null);
+  if(!S || S.v!==1 || typeof S.c!=="object") S = {v:1, cur:"gk", c:{}};
+  let DUN = null;              // data/dungeons.json
+  const R = {};                // results of the last run per content: {[unit]: {b, st:"new"|"kept"|"none"|"empty", proven}}
+  let job = null, running = false, cancelled = false, adding = false, pickQ = "", pickI = 0;
+  const save = () => lsSet("runenwerk.teams", S);
+  const content = () => CONTENTS.find(c=>c.id===S.cur) || CONTENTS[0];
+  function cstate(id){
+    const c = S.c[id] || (S.c[id] = {});
+    if(!Array.isArray(c.teams) || !c.teams.length) c.teams = [{units:[], cfg:{}, ref:{}, from:""}];
+    if(!c.builds || typeof c.builds!=="object") c.builds = {};
+    c.opts = {only12:true, mainLocks:false, artOpt:false, depth:80, ...(c.opts||{})};
+    return c;
+  }
+  const team = () => cstate(S.cur).teams[0];
+  const units = () => team().units.map(id=>unitById.get(id)).filter(Boolean);
+  const cfgOf = uid => { const t=team(); const c=t.cfg[uid] || (t.cfg[uid]={});
+    if(!ROLES[c.role]) c.role="avg"; if(!Array.isArray(c.sets)) c.sets=[0,0]; if(!c.mains) c.mains={2:0,4:0,6:0};
+    if(!Array.isArray(c.mins)) c.mins=new Array(8).fill(null); if(!Array.isArray(c.maxs)) c.maxs=new Array(8).fill(null); return c; };
+  // rune id -> other contents that locked it (shown on rune cards)
+  function lockedElsewhere(rid, artifact){
+    const out=[]; for(const c of CONTENTS){ if(c.id===S.cur) continue; const st=S.c[c.id]; if(!st||!st.builds) continue;
+      for(const b of Object.values(st.builds)) if((artifact?(b.arts||[]):b.ids).includes(rid)){ out.push(c.short); break; } }
+    return out;
+  }
+  const bossOf = (cid, wave) => { const d=DUN&&DUN.dungeons.find(x=>x.id===cid); return d ? d.enemies.find(e=>e.boss&&(!wave||e.wave===wave)&&(wave||e.wave===4)) || null : null; };
+
+  /* ---------- rendering ---------- */
+  function render(){
+    if(!$("v-team")) return;
+    renderContent(); renderBoss(); renderTeam(); renderOpts();
+  }
+  function renderContent(){
+    $("tbContent").innerHTML = CONTENTS.map(c=>{ const st=S.c[c.id], n=st&&st.teams&&st.teams[0]?st.teams[0].units.filter(id=>unitById.has(id)).length:0, l=st&&st.builds?Object.keys(st.builds).filter(id=>unitById.has(+id)).length:0;
+      return `<button type="button" class="chip" data-c="${c.id}" aria-pressed="${c.id===S.cur}">${esc(c.name)}${n?` <span class="tbn">${l}/${n}</span>`:""}</button>`; }).join("");
+  }
+  function enemyRow(e){ return `<tr class="${e.boss?"tbboss":""}"><td class="num">${e.wave}</td><td>${esc(e.name)}${e.boss?' <span class="pill">Boss</span>':""}</td><td class="num">${fmt(e.hp)}</td><td class="num">${fmt(e.atk)}</td><td class="num">${fmt(e.def)}</td><td class="num">${e.spd}</td><td class="num">${e.res}%</td><td class="num">${e.acc}%</td><td class="num">${e.cr}%</td></tr>`; }
+  function renderBoss(){
+    const el=$("tbBoss"), d=DUN&&DUN.dungeons.find(x=>x.id===S.cur);
+    if(!d){ el.innerHTML=`<p class="note">Enemy stats are not available.</p>`; return; }
+    const b4=bossOf(S.cur,4), b2=bossOf(S.cur,2);
+    const card=(b,lbl)=>b?`<div class="tbbcard"><span class="lbl">${lbl}</span><strong>${esc(b.name)}</strong><span class="note">HP ${fmt(b.hp)} · ATK ${fmt(b.atk)} · DEF ${fmt(b.def)} · SPD ${b.spd} · RES ${b.res}% · ACC ${b.acc}%</span><span class="note">Your debuffs always land at least 85% of the time when your ACC ≥ ${Math.max(0,b.res-15)}%.</span></div>`:"";
+    el.innerHTML = `<div class="tbbosses">${card(b4,"Final boss · wave 4")}${card(b2,"Mid boss · wave 2")}</div>
+      <details class="tbwaves"><summary class="note">All enemies by wave (${esc(DUN.mode)})</summary><div class="tablebox"><table><thead><tr><th class="num">Wave</th><th>Enemy</th><th class="num">HP</th><th class="num">ATK</th><th class="num">DEF</th><th class="num">SPD</th><th class="num">RES</th><th class="num">ACC</th><th class="num">CRI Rate</th></tr></thead><tbody>${d.enemies.map(enemyRow).join("")}</tbody></table></div><p class="note">Same enemies in one wave are listed once.</p></details>`;
+  }
+  function setOpts(sel){ return `<option value="0">– any –</option>`+Object.entries(SETS).filter(([,v])=>v[1]>0).sort((a,b)=>a[1][0].localeCompare(b[1][0])).map(([k,v])=>`<option value="${k}"${+k===+sel?" selected":""}>${esc(v[0])} (${v[1]})</option>`).join(""); }
+  function cfgSummary(c){
+    const sets=c.sets.filter(Boolean).map(setName), lim=[];
+    VL.forEach((l,i)=>{ const a=c.mins[i], b=c.maxs[i]; if(a!=null&&b!=null) lim.push(`${l} ${a}–${b}`); else if(a!=null) lim.push(`${l} ≥ ${a}`); else if(b!=null) lim.push(`${l} ≤ ${b}`); });
+    return [ROLES[c.role].label, sets.length?sets.join(" + "):"any sets", ...lim].join(" · ");
+  }
+  function cfgHtml(u, c){
+    const b4=bossOf(S.cur,4), mm=VK.map((k,i)=>`<div class="field mmfield"><label>${VL[i]}</label><div class="mmrow"><input data-f="min" data-i="${i}" type="number" step="1" min="0" placeholder="min" aria-label="${VL[i]} minimum" value="${c.mins[i]??""}"><span aria-hidden="true">–</span><input data-f="max" data-i="${i}" type="number" step="1" min="0" placeholder="max" aria-label="${VL[i]} maximum" value="${c.maxs[i]??""}"></div></div>`).join("");
+    const mains=[2,4,6].map(s=>`<div class="field"><label>Slot ${s}</label><select data-f="main" data-s="${s}"><option value="0">any</option>${MAINS[s].map(t=>`<option value="${t}"${+c.mains[s]===t?" selected":""}>${esc(STATN[t])}</option>`).join("")}</select></div>`).join("");
+    const hints=b4?`<div class="tbhints"><span class="note">Wave 4 boss:</span><button type="button" class="linkbtn" data-hint="acc">min ACC ${Math.max(0,b4.res-15)}% (RES ${b4.res}%)</button><button type="button" class="linkbtn" data-hint="spd">min SPD ${b4.spd+1} (faster than ${b4.spd})</button></div>`:"";
+    return `<div class="tbcfg">
+      <div class="tbrow"><div class="field"><label>Goal</label><select data-f="role">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}"${c.role===k?" selected":""}>${esc(r.label)}</option>`).join("")}</select></div>
+        <div class="field"><label>Set A</label><select data-f="set" data-i="0">${setOpts(c.sets[0])}</select></div>
+        <div class="field"><label>Set B</label><select data-f="set" data-i="1">${setOpts(c.sets[1])}</select></div>
+        ${mains}
+        <label class="check"><input type="checkbox" data-f="nb"${c.noBroken?" checked":""}> no broken sets</label></div>
+      <div class="statgrid mmgrid tbmm">${mm}</div>${hints}</div>`;
+  }
+  const btn=(act,on,label,icon,dis)=>`<button type="button" class="bact${on?" on":""}" data-act="${act}" aria-pressed="${!!on}" title="${esc(label)}" aria-label="${esc(label)}"${dis?" disabled":""}><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></button>`;
+  const ICON_UP='<path d="M12 5l7 8h-5v6h-4v-6H5z"/>', ICON_DOWN='<path d="M12 19l-7-8h5V5h4v6h5z"/>', ICON_X='<path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4L12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/>';
+  function refRunes(u){ const ids=team().ref[u.id]; return ids ? ids.map(id=>runeById.get(id)).filter(Boolean).sort((a,b)=>a.slot-b.slot) : u.runes; }
+  function runeCard(r, u){
+    const else_=lockedElsewhere(r.id,false);
+    return `<div class="rcard${r.unit!==u.id?" moved":""}"><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%${else_.length?` · <span class="tbalso">also in ${esc(else_.join(", "))}</span>`:""}</span></div>`;
+  }
+  function metricCells(v, ref, ap, refAp, u){
+    const a=metricsOf(v,GENERIC_DMG,ap), b=ref?metricsOf(ref,GENERIC_DMG,refAp):null, boss=bossOf(S.cur,4);
+    const cell=(label,x,y,title)=>{ const d=y!=null?x-y:0, ds=y!=null&&Math.round(d)!==0?`<span class="${d>0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:"";
+      return `<div class="stat metric" title="${esc(title)}"><b>${label}</b>${fmt(x)}${ds}</div>`; };
+    const vsDef = boss ? 1000/DEF_K(boss.def) : 1;
+    const cells=[cell("Avg DMG",a.avg,b&&b.avg,"Average damage with your CRI Rate: ATK × (1 + CRI Dmg), before enemy DEF"), cell("E.HP",a.ehp,b&&b.ehp,"Effective HP: HP × (1142 + 3.572 × DEF) / 1000")];
+    if(boss) cells.push(cell("Avg DMG vs boss",a.avg*vsDef,b?b.avg*vsDef:null,`Average damage after the wave 4 boss's DEF ${fmt(boss.def)} (ATK × 1, no skill multiplier)`));
+    if(boss){ const res=Math.max(15,boss.res-Math.min(v[7],100)), rb=ref?Math.max(15,boss.res-Math.min(ref[7],100)):null, d=rb!=null?res-rb:0;
+      cells.push(`<div class="stat metric" title="Chance the wave 4 boss resists your debuffs: boss RES ${boss.res}% − your ACC, at least 15%"><b>Boss resists</b>${fmt(res)}%${rb!=null&&d!==0?`<span class="${d<0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:""}</div>`);
+      cells.push(`<div class="stat metric" title="Your SPD compared with the wave 4 boss (${boss.spd}), without leader skill and tower bonus"><b>SPD vs boss</b>${v[3]>boss.spd?`<span class="up">faster</span>`:`<span class="down">slower</span>`} <span class="note">${v[3]-boss.spd>0?"+":""}${fmt(v[3]-boss.spd)}</span></div>`); }
+    return `<div class="statline metrics tbmetrics">${cells.join("")}</div>`;
+  }
+  function slotHtml(u, i, n){
+    const c=cfgOf(u.id), st=cstate(S.cur), locked=st.builds[u.id], res=(R[S.cur]||{})[u.id];
+    const b = locked || (res&&res.b) || null;
+    const ref=refRunes(u), cur=statsOf(u,ref,{}), refFrom=team().ref[u.id]?"preset build":"current build";
+    const curAp=withRel(artsAp(equippedIds(u),GENERIC_DMG),cur);
+    let body="";
+    if(b){
+      const rs=b.ids.map(id=>runeById.get(id)).filter(Boolean).sort((x,y)=>x.slot-y.slot), moved=rs.filter(r=>r.unit!==u.id).length;
+      const tag = locked ? `<span class="tbtag lk">Locked for ${esc(content().short)}</span>` : `<span class="tbtag">New</span>`;
+      body = `<div class="tbres">${tag}<span class="note">${b.sets.map(setName).join(" + ")||"no sets"} · avg. eff. ${pct(avgEff(rs))}% · ${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"} · compared with the ${refFrom}${rs.length<b.ids.length?` · ${b.ids.length-rs.length} rune(s) no longer in your data`:""}${res&&!locked&&res.proven===false?" · time limit reached, best found":""}</span></div>
+        <div class="statline">${statCells(b.v,cur)}</div>${metricCells(b.v,cur,withRel(artsAp(b.arts||[],GENERIC_DMG),b),curAp,u)}
+        <div class="runelist">${rs.map(r=>runeCard(r,u)).join("")}</div>${b.arts&&(b.arts.some(Boolean)||b.relic)?artRow(b.arts,u,b.relic||0,b,false):""}`;
+    } else if(res&&(res.st==="none"||res.st==="empty")){
+      body = `<p class="note tbfail">${res.st==="empty"?"At least one slot has no free rune that fits. Loosen the main stats or sets.":"No build meets all limits with the runes left for this monster. Lower a minimum or move the monster up."}</p><div class="statline">${statCells(cur)}</div>`;
+    } else {
+      body = `<div class="statline">${statCells(cur)}</div>${metricCells(cur,null,curAp,null,u)}<p class="note">${esc(refFrom[0].toUpperCase()+refFrom.slice(1))}. Optimize the team to get a build.</p>`;
+    }
+    const acts=`<span class="bacts">${b?btn("lock",!!locked,locked?`Unlock (frees these runes for the rest of the ${content().short} team)`:`Lock this build for ${content().short}`,locked?ICON_LOCK:ICON_UNLOCK):""}${btn("up",false,"Move up (earlier = first pick of runes)",ICON_UP,i===0)}${btn("down",false,"Move down",ICON_DOWN,i===n-1)}${btn("del",false,"Remove from the team",ICON_X)}</span>`;
+    return `<article class="build tbslot${locked?" tblocked":""}" data-u="${u.id}">
+      <div class="buildhead"><span class="rank">#${i+1}</span>${unitPortrait(u)}<div class="bhtxt"><strong class="tbname">${esc(u.name)}</strong><span class="note tbsum">${esc(cfgSummary(c))}</span></div>${acts}</div>
+      <details class="tbdet"${b?"":" open"}><summary>Goal, sets &amp; stats</summary>${cfgHtml(u,c)}</details>
+      ${body}</article>`;
+  }
+  function renderTeam(){
+    const list=units(), t=team();
+    $("tbHead").innerHTML = `<h3>${esc(content().name)} team</h3><span class="note">${list.length}/${MAX} monsters${t.from?` · from ${esc(t.from)}`:""}</span>`;
+    $("tbSlots").innerHTML = list.length ? list.map((u,i)=>slotHtml(u,i,list.length)).join("") : `<p class="empty">No monsters yet. Add up to ${MAX} below or import one of your in-game presets. The first monster gets the best runes first.</p>`;
+    $("tbAddBox").hidden = list.length>=MAX;
+    renderPresets(); renderPick();
+    const st=cstate(S.cur), anyRes=list.some(u=>{ const r=(R[S.cur]||{})[u.id]; return r&&r.b&&!st.builds[u.id]; }), anyLock=list.some(u=>st.builds[u.id]);
+    $("tbLockAll").disabled=!anyRes; $("tbUnlockAll").disabled=!anyLock; $("tbRun").disabled=running||!list.length;
+  }
+  function renderOpts(){
+    const o=cstate(S.cur).opts;
+    $("tbOnly12").checked=o.only12; $("tbMainLocks").checked=o.mainLocks; $("tbArtOpt").checked=o.artOpt;
+    $("tbDepth").innerHTML=DEPTHS.map(([v,l])=>`<option value="${v}"${o.depth===v?" selected":""}>${l}</option>`).join("");
+    const nO=Object.keys(LOCKS).length;
+    $("tbLockNote").textContent = `Runes locked in other teams stay free here. ${nO} rune${nO===1?" is":"s are"} locked in the Optimizer${o.mainLocks?" and kept out of this team":", ignored here"}.`;
+  }
+  // monster picker (add to team)
+  function renderPick(){
+    const box=$("tbPick"); if(!DB||!adding){ box.hidden=true; return; }
+    const q=pickQ.trim().toLowerCase(), have=new Set(team().units);
+    const L=DB.units.filter(u=>!have.has(u.id) && (!q || u.name.toLowerCase().includes(q) || familyName(MONSTERS.get(u.master)).toLowerCase().includes(q) || (ELEM[u.el]||"").toLowerCase()===q))
+      .sort((a,b)=>(q?(a.name.toLowerCase().startsWith(q)?0:1)-(b.name.toLowerCase().startsWith(q)?0:1):0) || (b.runes.length>0)-(a.runes.length>0) || b.stars-a.stars || a.name.localeCompare(b.name)).slice(0,18);
+    pickI=Math.min(pickI,Math.max(0,L.length-1));
+    box.hidden=false;
+    box.innerHTML = L.map((u,i)=>`<button type="button" class="mcard${i===pickI?" active":""}" data-add="${u.id}" tabindex="-1">${unitPortrait(u)}<span class="mtxt"><span class="mname">${esc(u.name)}</span><span class="mmeta">${u.stars}★ · Lv ${u.level}${u.runes.length?` · ${u.runes.length}/6 runes`:""}</span></span></button>`).join("") || `<p class="note mmore">No monster matches.</p>`;
+    box._list=L;
+  }
+  // in-game presets from the export (deck_list). Type 24 with slot 101…503 is most likely the Cairos dungeons in game order.
+  function renderPresets(){
+    const el=$("tbPresets"), decks=DB&&DB.decks;
+    if(!DB||DB.demo){ el.innerHTML=`<p class="note">Load your JSON to import your in-game presets.</p>`; return; }
+    if(!decks){ el.innerHTML=`<p class="note">Load your JSON again to see your in-game presets here.</p>`; return; }
+    const c=content(), likely=d=>d.type===24&&Math.floor(d.seq/100)===c.deck;
+    const row=d=>`<button type="button" class="tbpreset" data-deck="${d.type}:${d.seq}"><span class="tbptitle">${likely(d)?`${esc(c.short)} preset ${d.seq%100}`:`Preset ${d.type}-${d.seq}`}</span><span class="tbppics">${d.units.slice(0,6).map(id=>{ const u=unitById.get(id); return u?`<span title="${esc(u.name)}">${tinyPortrait(u)}</span>`:""; }).join("")}</span><span class="note">${d.units.map(id=>esc((unitById.get(id)||{}).name||"?")).join(", ")}</span></button>`;
+    const a=decks.filter(likely), b=decks.filter(d=>!likely(d));
+    el.innerHTML = (a.length?`<p class="note">Probably your ${esc(c.name)} presets:</p><div class="tbplist">${a.map(row).join("")}</div>`:`<p class="note">No preset found that looks like ${esc(c.name)}.</p>`)
+      + (b.length?`<details><summary class="note">All other presets (${b.length})</summary><div class="tbplist">${b.map(row).join("")}</div></details>`:"");
+  }
+
+  /* ---------- actions ---------- */
+  function addUnit(id){ const t=team(); if(t.units.length>=MAX||t.units.includes(+id)) return; t.units.push(+id); cfgOf(+id); save(); pickQ=""; $("tbSearch").value=""; renderTeam(); renderContent(); if(t.units.length<MAX) $("tbSearch").focus(); }
+  function importDeck(key){
+    const [ty,sq]=key.split(":").map(Number), d=(DB.decks||[]).find(x=>x.type===ty&&x.seq===sq); if(!d) return;
+    const t=team(), c=content(), ids=d.units.filter((id,i,a)=>a.indexOf(id)===i).slice(0,MAX);
+    t.units=ids; t.ref={}; for(const id of ids){ cfgOf(id); if(d.equip[id]&&d.equip[id].r.length) t.ref[id]=d.equip[id].r.slice(); }
+    t.from=d.type===24&&Math.floor(d.seq/100)===c.deck?`${c.short} preset ${d.seq%100}`:`preset ${d.type}-${d.seq}`;
+    delete R[S.cur]; save(); renderTeam(); renderContent();
+    $("tbPresetBox").open=false;
+  }
+  function lockBuild(uid, b){ const st=cstate(S.cur); st.builds[uid]={ids:b.ids.slice(), arts:(b.arts||[]).slice(), relic:b.relic||0, v:Array.from(b.v), sets:b.sets.slice(), dm:b.dm||0, red:b.red||0, at:Date.now()}; }
+  function onSlotClick(e){
+    const art=e.target.closest(".tbslot"); if(!art) return; const uid=+art.dataset.u, t=team(), st=cstate(S.cur);
+    const h=e.target.closest("[data-hint]");
+    if(h){ const b4=bossOf(S.cur,4), c=cfgOf(uid); if(!b4) return;
+      if(h.dataset.hint==="acc") c.mins[7]=Math.max(0,b4.res-15); else c.mins[3]=b4.spd+1; save(); renderTeam(); return; }
+    const bt=e.target.closest(".bact"); if(!bt) return;
+    const i=t.units.indexOf(uid), act=bt.dataset.act;
+    if(act==="up"&&i>0){ [t.units[i-1],t.units[i]]=[t.units[i],t.units[i-1]]; }
+    else if(act==="down"&&i<t.units.length-1){ [t.units[i+1],t.units[i]]=[t.units[i],t.units[i+1]]; }
+    else if(act==="del"){ t.units.splice(i,1); delete st.builds[uid]; delete t.ref[uid]; if(R[S.cur]) delete R[S.cur][uid]; }
+    else if(act==="lock"){ if(st.builds[uid]) delete st.builds[uid]; else { const r=(R[S.cur]||{})[uid]; if(r&&r.b) lockBuild(uid,r.b); } }
+    save(); renderTeam(); renderContent();
+  }
+  function onCfg(e){
+    const f=e.target.dataset.f; if(!f) return; const art=e.target.closest(".tbslot"); if(!art) return;
+    const c=cfgOf(+art.dataset.u), v=e.target.value, num=v===""?null:+v;
+    if(f==="role") c.role=v; else if(f==="set") c.sets[+e.target.dataset.i]=+v; else if(f==="main") c.mains[e.target.dataset.s]=+v;
+    else if(f==="nb") c.noBroken=e.target.checked; else if(f==="min") c.mins[+e.target.dataset.i]=num; else if(f==="max") c.maxs[+e.target.dataset.i]=num;
+    save(); art.querySelector(".tbsum").textContent=cfgSummary(c);
+  }
+  // one monster's search options; blocked runes / artifacts: picked earlier in this run, locked for another monster of this content,
+  // and (when ticked) locked in the Optimizer for another monster
+  function optionsFor(u, takenR, takenA){
+    const c=cfgOf(u.id), o=cstate(S.cur).opts, role=ROLES[c.role], st=cstate(S.cur), p=role.w?PRESETS[role.w]:null;
+    const mine=new Set(), mineA=new Set();
+    for(const [k,b] of Object.entries(st.builds)){ if(+k===u.id) continue; b.ids.forEach(id=>mine.add(id)); (b.arts||[]).forEach(id=>id>0&&mineA.add(id)); }
+    const mains={}; for(const s of [2,4,6]) if(+c.mains[s]) mains[s]=[+c.mains[s]];
+    return {sets:c.sets.filter(Boolean).map(Number), noBroken:!!c.noBroken, mains, mins:c.mins.map(x=>x==null?null:+x), maxs:c.maxs.map(x=>x==null?null:+x),
+      weights:VK.map(k=>p?p[k]:0), wEff:p?p.eff:0, others:true, invOnly:false, stoOnly:false, useLocked:false, only12:o.only12, depth:o.depth, dominated:true, sim15:false,
+      topK:1, towers:{}, goal:role.goal, artOpt:o.artOpt, artE:"any", artA:"any", artR:"any", timeLimit:15000,
+      runeBlocked:id=>takenR.has(id)||mine.has(id)||(o.mainLocks&&!!LOCKS[id]&&+LOCKS[id]!==u.id),
+      artBlocked:id=>takenA.has(id)||mineA.has(id)||(o.mainLocks&&!!ALOCKS[id]&&+ALOCKS[id]!==u.id)};
+  }
+  async function runTeam(){
+    if(running) return; const list=units(); if(!list.length) return;
+    running=true; cancelled=false; const cid=S.cur, st=cstate(cid), res=R[cid]={}, takenR=new Set(), takenA=new Set();
+    $("tbRun").disabled=true; $("tbStop").disabled=false; const status=$("tbStatus"), prog=$("tbProg"); prog.style.width="0";
+    const t0=performance.now();
+    // locked monsters keep their build; their runes are already blocked for the others
+    for(const u of list){ const b=st.builds[u.id]; if(b){ res[u.id]={b, st:"kept"}; } }
+    const todo=list.filter(u=>!st.builds[u.id]);
+    let k=0;
+    for(const u of list){
+      if(cancelled) break;
+      if(st.builds[u.id]) continue;
+      const step=k++;
+      const {msg, cands}=buildJob(u, optionsFor(u,takenR,takenA), GENERIC_DMG);
+      const label=`Monster ${step+1} of ${todo.length} · ${u.name}`;
+      status.textContent=label+" …";
+      if(cands.some(c=>c.length===0)){ res[u.id]={st:"empty"}; renderTeam(); continue; }
+      job=runJob(msg,{onProgress:(p,v)=>{ prog.style.width=((step+p)/todo.length*100)+"%"; status.textContent=`${label} · ${fmt(v)} builds checked`; }});
+      const out=await job.promise; job=null;
+      if(out.cancelled) break;
+      const b=out.top[0];
+      if(b){ res[u.id]={b, st:"new", proven:out.proven}; b.ids.forEach(id=>takenR.add(id)); (b.arts||[]).forEach(id=>id>0&&takenA.add(id)); }
+      else res[u.id]={st:out.empty?"empty":"none"};
+      if(S.cur===cid) renderTeam();
+    }
+    running=false; $("tbStop").disabled=true; prog.style.width=cancelled?prog.style.width:"100%";
+    const secs=((performance.now()-t0)/1000).toFixed(1), ok=list.filter(u=>res[u.id]&&res[u.id].b).length;
+    status.textContent = cancelled ? "Cancelled." : !todo.length ? "Every monster in this team is locked. Unlock one to optimize it again." : `${ok} of ${list.length} monsters have a build (${secs}s). Lock the builds you like: their runes stay reserved for this ${content().short} team only.`;
+    if(S.cur===cid) renderTeam(); renderContent();
+  }
+  function stop(){ cancelled=true; if(job) job.cancel(); }
+
+  /* ---------- wiring ---------- */
+  function wire(){
+    $("tbContent").addEventListener("click",e=>{ const b=e.target.closest("[data-c]"); if(!b||running) return; S.cur=b.dataset.c; save(); adding=false; render(); });
+    $("tbSlots").addEventListener("click",onSlotClick);
+    $("tbSlots").addEventListener("change",onCfg);
+    $("tbSlots").addEventListener("input",e=>{ if(e.target.type==="number") onCfg(e); });
+    const s=$("tbSearch");
+    s.addEventListener("focus",()=>{ adding=true; renderPick(); });
+    s.addEventListener("input",()=>{ pickQ=s.value; pickI=0; adding=true; renderPick(); });
+    s.addEventListener("keydown",e=>{ const L=$("tbPick")._list||[];
+      if(e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); pickI=Math.max(0,Math.min(L.length-1,pickI+(e.key==="ArrowDown"?1:-1))); renderPick(); }
+      else if(e.key==="Enter"){ e.preventDefault(); if(L[pickI]) addUnit(L[pickI].id); }
+      else if(e.key==="Escape"){ adding=false; renderPick(); } });
+    s.addEventListener("blur",()=>setTimeout(()=>{ if(document.activeElement!==s){ adding=false; renderPick(); } },150));
+    $("tbPick").addEventListener("mousedown",e=>e.preventDefault());
+    $("tbPick").addEventListener("click",e=>{ const c=e.target.closest("[data-add]"); if(c) addUnit(c.dataset.add); });
+    $("tbPresets").addEventListener("click",e=>{ const b=e.target.closest("[data-deck]"); if(b&&!running) importDeck(b.dataset.deck); });
+    $("tbRun").addEventListener("click",runTeam);
+    $("tbStop").addEventListener("click",stop);
+    $("tbLockAll").addEventListener("click",()=>{ const r=R[S.cur]||{}; for(const u of units()){ const x=r[u.id]; if(x&&x.b&&!cstate(S.cur).builds[u.id]) lockBuild(u.id,x.b); } save(); renderTeam(); renderContent(); });
+    $("tbUnlockAll").addEventListener("click",()=>{ const st=cstate(S.cur); for(const id of team().units) delete st.builds[id]; save(); renderTeam(); renderContent(); });
+    $("tbClear").addEventListener("click",()=>{ if(running) return; const t=team(), st=cstate(S.cur); for(const id of t.units) delete st.builds[id]; t.units=[]; t.ref={}; t.from=""; delete R[S.cur]; save(); render(); });
+    const opt=(id,k,f)=>$(id).addEventListener("change",e=>{ cstate(S.cur).opts[k]=f(e.target); save(); renderOpts(); });
+    opt("tbOnly12","only12",t=>t.checked); opt("tbMainLocks","mainLocks",t=>t.checked); opt("tbArtOpt","artOpt",t=>t.checked); opt("tbDepth","depth",t=>+t.value);
+  }
+  async function loadDungeons(){ try{ const r=await fetch("data/dungeons.json",{cache:"no-cache"}); if(r.ok){ DUN=await r.json(); render(); } }catch(e){ DUN=null; } }
+  if($("v-team")){ wire(); loadDungeons(); }
+  return {refresh:render, contents:CONTENTS};
+})();
+window.TeamBuilder = TeamBuilder;
