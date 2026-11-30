@@ -82,6 +82,10 @@ function sanitize(raw){
   const unitIds=new Set(units.map(u=>u.id)), idList=a=>(Array.isArray(a)?a:[]).filter(x=>typeof x==="number"&&x>0);
   const decks=(Array.isArray(raw.deck_list)?raw.deck_list:[]).map(d=>({type:+d.deck_type||0, seq:+d.deck_seq||0, units:idList(d.unit_id_list).filter(id=>unitIds.has(id)), leader:unitIds.has(d.leader_unit_id)?d.leader_unit_id:0,
     equip:Object.fromEntries((Array.isArray(d.equip)?d.equip:[]).filter(e=>e&&unitIds.has(e.unit_id)).map(e=>[e.unit_id,{r:idList(e.rune_id_list), a:idList(e.artifact_id_list)}]))})).filter(d=>d.units.length);
+  // Arena defense (defense_deck_info) as deck type -1
+  const dd=raw.defense_deck_info;
+  if(dd&&Array.isArray(dd.unit_id_list)){ const us=idList(dd.unit_id_list).filter(id=>unitIds.has(id));
+    if(us.length) decks.push({type:-1, seq:1, units:us, leader:us[0], equip:Object.fromEntries((Array.isArray(dd.equip)?dd.equip:[]).filter(e=>e&&unitIds.has(e.unit_id)).map(e=>[e.unit_id,{r:idList(e.rune_id_list), a:idList(e.artifact_id_list)}]))}); }
   const w = raw.wizard_info||{};
   return {wizard:{name:w.wizard_name||"Unknown", level:w.wizard_level||0}, profile:profileOf(raw), units, runes, arts, relics, grinds, decks, demo:false};
 }
