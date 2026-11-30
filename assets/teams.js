@@ -53,6 +53,9 @@ const TeamBuilder = (() => {
       for(const b of Object.values(st.builds)) if((artifact?(b.arts||[]):b.ids).includes(rid)){ out.push(c.short); break; } }
     return out;
   }
+  // fastest enemy and highest RES in the whole dungeon (all waves): the team should outspeed and out-ACC all of them
+  const topOf = cid => { const d=DUN&&DUN.dungeons.find(x=>x.id===cid); if(!d||!d.enemies.length) return null;
+    const by=k=>d.enemies.reduce((a,e)=>e[k]>a[k]?e:a); return {fast:by("spd"), res:by("res")}; };
   const bossOf = (cid, wave) => { const d=DUN&&DUN.dungeons.find(x=>x.id===cid); return d ? d.enemies.find(e=>e.boss&&(!wave||e.wave===wave)&&(wave||e.wave===4)) || null : null; };
 
   /* ---------- rendering ---------- */
@@ -70,7 +73,8 @@ const TeamBuilder = (() => {
     if(!d){ el.innerHTML=`<p class="note">Enemy stats are not available.</p>`; return; }
     const b4=bossOf(S.cur,4), b2=bossOf(S.cur,2);
     const card=(b,lbl)=>b?`<div class="tbbcard"><span class="lbl">${lbl}</span><strong>${esc(b.name)}</strong><span class="note">HP ${fmt(b.hp)} · ATK ${fmt(b.atk)} · DEF ${fmt(b.def)} · SPD ${b.spd} · RES ${b.res}% · ACC ${b.acc}%</span><span class="note">Your debuffs always land at least 85% of the time when your ACC ≥ ${Math.max(0,b.res-15)}%.</span></div>`:"";
-    el.innerHTML = `<div class="tbbosses">${card(b4,"Final boss · wave 4")}${card(b2,"Mid boss · wave 2")}</div>
+    const t=topOf(S.cur), tcard=t?`<div class="tbbcard tbtop2"><span class="lbl">Whole dungeon · all waves</span><strong>SPD ${t.fast.spd} · RES ${t.res.res}%</strong><span class="note">Fastest: ${esc(t.fast.name)} (wave ${t.fast.wave}, SPD ${t.fast.spd}). Highest RES: ${esc(t.res.name)} (wave ${t.res.wave}, ${t.res.res}%).</span><span class="note">To move before every enemy you need SPD ≥ ${t.fast.spd+1}; for debuffs to land 85% on every enemy, ACC ≥ ${Math.max(0,t.res.res-15)}%.</span></div>`:"";
+    el.innerHTML = `<div class="tbbosses">${tcard}${card(b4,"Final boss · wave 4")}${card(b2,"Mid boss · wave 2")}</div>
       <details class="tbwaves"><summary class="note">All enemies by wave (${esc(DUN.mode)})</summary><div class="tablebox"><table><thead><tr><th class="num">Wave</th><th>Enemy</th><th class="num">HP</th><th class="num">ATK</th><th class="num">DEF</th><th class="num">SPD</th><th class="num">RES</th><th class="num">ACC</th><th class="num">CRI Rate</th></tr></thead><tbody>${d.enemies.map(enemyRow).join("")}</tbody></table></div><p class="note">Same enemies in one wave are listed once.</p></details>`;
   }
   function setOpts(sel){ return `<option value="0">– any –</option>`+Object.entries(SETS).filter(([,v])=>v[1]>0).sort((a,b)=>a[1][0].localeCompare(b[1][0])).map(([k,v])=>`<option value="${k}"${+k===+sel?" selected":""}>${esc(v[0])} (${v[1]})</option>`).join(""); }
@@ -82,7 +86,7 @@ const TeamBuilder = (() => {
   function cfgHtml(u, c){
     const b4=bossOf(S.cur,4), mm=VK.map((k,i)=>`<div class="field mmfield"><label>${VL[i]}</label><div class="mmrow"><input data-f="min" data-i="${i}" type="number" step="1" min="0" placeholder="min" aria-label="${VL[i]} minimum" value="${c.mins[i]??""}"><span aria-hidden="true">–</span><input data-f="max" data-i="${i}" type="number" step="1" min="0" placeholder="max" aria-label="${VL[i]} maximum" value="${c.maxs[i]??""}"></div></div>`).join("");
     const mains=[2,4,6].map(s=>`<div class="field"><label>Slot ${s}</label><select data-f="main" data-s="${s}"><option value="0">any</option>${MAINS[s].map(t=>`<option value="${t}"${+c.mains[s]===t?" selected":""}>${esc(STATN[t])}</option>`).join("")}</select></div>`).join("");
-    const hints=b4?`<div class="tbhints"><span class="note">Wave 4 boss:</span><button type="button" class="linkbtn" data-hint="acc">min ACC ${Math.max(0,b4.res-15)}% (RES ${b4.res}%)</button><button type="button" class="linkbtn" data-hint="spd">min SPD ${b4.spd+1} (faster than ${b4.spd})</button></div>`:"";
+    const tp=topOf(S.cur), hints=tp?`<div class="tbhints"><span class="note">Whole dungeon:</span><button type="button" class="linkbtn" data-hint="spd">min SPD ${tp.fast.spd+1} (faster than every enemy, ${esc(tp.fast.name)} ${tp.fast.spd})</button><button type="button" class="linkbtn" data-hint="acc">min ACC ${Math.max(0,tp.res.res-15)}% (highest RES ${tp.res.res}%)</button><span class="note">Without leader skill and tower bonus.</span></div>`:"";
     return `<div class="tbcfg">
       <div class="tbrow"><div class="field"><label>Goal</label><select data-f="role">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}"${c.role===k?" selected":""}>${esc(r.label)}</option>`).join("")}</select></div>
         <div class="field"><label>Set A</label><select data-f="set" data-i="0">${setOpts(c.sets[0])}</select></div>
@@ -105,9 +109,10 @@ const TeamBuilder = (() => {
     const vsDef = boss ? 1000/DEF_K(boss.def) : 1;
     const cells=[cell("Avg DMG",a.avg,b&&b.avg,"Average damage with your CRI Rate: ATK × (1 + CRI Dmg), before enemy DEF"), cell("E.HP",a.ehp,b&&b.ehp,"Effective HP: HP × (1142 + 3.572 × DEF) / 1000")];
     if(boss) cells.push(cell("Avg DMG vs boss",a.avg*vsDef,b?b.avg*vsDef:null,`Average damage after the wave 4 boss's DEF ${fmt(boss.def)} (ATK × 1, no skill multiplier)`));
-    if(boss){ const res=Math.max(15,boss.res-Math.min(v[7],100)), rb=ref?Math.max(15,boss.res-Math.min(ref[7],100)):null, d=rb!=null?res-rb:0;
-      cells.push(`<div class="stat metric" title="Chance the wave 4 boss resists your debuffs: boss RES ${boss.res}% − your ACC, at least 15%"><b>Boss resists</b>${fmt(res)}%${rb!=null&&d!==0?`<span class="${d<0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:""}</div>`);
-      cells.push(`<div class="stat metric" title="Your SPD compared with the wave 4 boss (${boss.spd}), without leader skill and tower bonus"><b>SPD vs boss</b>${v[3]>boss.spd?`<span class="up">faster</span>`:`<span class="down">slower</span>`} <span class="note">${v[3]-boss.spd>0?"+":""}${fmt(v[3]-boss.spd)}</span></div>`); }
+    const tp=topOf(S.cur);
+    if(tp){ const R0=tp.res.res, res=Math.max(15,R0-Math.min(v[7],100)), rb=ref?Math.max(15,R0-Math.min(ref[7],100)):null, d=rb!=null?res-rb:0, F=tp.fast.spd;
+      cells.push(`<div class="stat metric" title="Chance the enemy with the highest RES in this dungeon (${esc(tp.res.name)}, ${R0}%) resists your debuffs: RES − your ACC, at least 15%"><b>Max resist</b>${fmt(res)}%${rb!=null&&d!==0?`<span class="${d<0?"up":"down"}"> ${d>0?"+":""}${fmt(d)}</span>`:""}</div>`);
+      cells.push(`<div class="stat metric" title="Your SPD compared with the fastest enemy in this dungeon (${esc(tp.fast.name)}, wave ${tp.fast.wave}, SPD ${F}), without leader skill and tower bonus"><b>SPD vs fastest</b>${v[3]>F?`<span class="up">faster</span>`:`<span class="down">slower</span>`} <span class="note">${v[3]-F>0?"+":""}${fmt(v[3]-F)}</span></div>`); }
     return `<div class="statline metrics tbmetrics">${cells.join("")}</div>`;
   }
   function slotHtml(u, i, n){
@@ -187,8 +192,8 @@ const TeamBuilder = (() => {
   function onSlotClick(e){
     const art=e.target.closest(".tbslot"); if(!art) return; const uid=+art.dataset.u, t=team(), st=cstate(S.cur);
     const h=e.target.closest("[data-hint]");
-    if(h){ const b4=bossOf(S.cur,4), c=cfgOf(uid); if(!b4) return;
-      if(h.dataset.hint==="acc") c.mins[7]=Math.max(0,b4.res-15); else c.mins[3]=b4.spd+1; save(); renderTeam(); return; }
+    if(h){ const tp=topOf(S.cur), c=cfgOf(uid); if(!tp) return;
+      if(h.dataset.hint==="acc") c.mins[7]=Math.max(0,tp.res.res-15); else c.mins[3]=tp.fast.spd+1; save(); renderTeam(); return; }
     const bt=e.target.closest(".bact"); if(!bt) return;
     const i=t.units.indexOf(uid), act=bt.dataset.act;
     if(act==="up"&&i>0){ [t.units[i-1],t.units[i]]=[t.units[i],t.units[i-1]]; }
