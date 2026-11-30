@@ -360,8 +360,11 @@ button.otile{cursor:pointer} button.otile:hover{border-color:var(--accent)} butt
 .opvp .ot,.odng .ot,.oset .ot{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:12px 14px}
 .opvp .ot > div:first-child,.odng .ot > div:first-child{display:grid}
 .opvp .ot b,.odng .ot b,.oset .ot b{font:600 18px var(--f-display);letter-spacing:.02em}
-.opvp .r{text-align:right;display:grid}
+.opvp .r{text-align:right}
 .orank{font-weight:600;color:var(--accent)}
+.oemb{display:block;width:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.opvp .r{display:flex;align-items:center;gap:10px}
+.orankrow{display:flex;align-items:center;gap:10px}
 .opvp.rta .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--dark) 22%,transparent),transparent)}
 .opvp.arena .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--water) 22%,transparent),transparent)}
 .opvp.guild .ot{background:linear-gradient(120deg,color-mix(in srgb,var(--teal) 22%,transparent),transparent)}
