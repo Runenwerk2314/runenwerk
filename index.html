@@ -33,20 +33,12 @@
   <!-- OVERVIEW -->
   <section class="view" id="v-overview">
     <div class="drop" id="drop">
-      <p><strong>Drop your Summoners War export here</strong> or use “Load JSON” at the top. The file is read only in your browser and never uploaded. Login tokens, session keys, device data, friend and guild lists are discarded right away.</p>
-      <p class="note">So your box is still there after a reload, the cleaned data (name, level, monsters, runes, artifacts, relics) is kept in this browser’s local storage on your device only. “Clear data” removes it.</p>
+      <p><strong>Drop your Summoners War export here</strong> or use “Load JSON” at the top. The file is read only in your browser and never uploaded. Login tokens, session keys, device data, friend and guild member lists and chat texts are discarded right away.</p>
+      <p class="note">So your box is still there after a reload, the cleaned data (name, level, guild name, resources, PvP records, monsters, runes, artifacts, relics) is kept in this browser’s local storage on your device only. “Clear data” removes it.</p>
       <button class="btn" id="demoBtn" type="button">Load demo account</button>
       <button class="btn" id="forgetBtn" type="button">Clear data</button>
     </div>
-    <div class="kpis" id="kpis"></div>
-    <div class="grid2">
-      <div class="panel chart"><h3>Efficiency distribution (runes +12 and up)</h3><div id="histEff"></div></div>
-      <div class="panel"><h3>Sets: count and avg. efficiency</h3><div class="bars" id="setBars"></div></div>
-    </div>
-    <div class="grid2">
-      <div class="panel chart"><h3>Speed substats (incl. grinds)</h3><div id="histSpd"></div></div>
-      <div class="panel"><h3>Best runes</h3><div class="tablebox"><table id="topRunes"></table></div></div>
-    </div>
+    <div class="ov-root" id="ovRoot"></div>
   </section>
 
   <!-- RUNES -->
@@ -59,6 +51,7 @@
       <div class="field"><label for="fMain">Main stat</label><select id="fMain"></select></div>
       <div class="field"><label for="fLoc">Location</label><select id="fLoc"><option value="">All</option><option value="inv">Inventory</option><option value="eq">Equipped</option></select></div>
       <div class="field"><label for="fSub">Has substat</label><select id="fSub"></select></div>
+      <div class="field"><label for="fVerdict" title="Verdict from the Overview, using your keep line">Verdict</label><select id="fVerdict"><option value="">All</option><option value="keep">Keep</option><option value="gem">Gem</option><option value="power">Power-up</option><option value="sell">Sell</option></select></div>
       <div class="field"><label for="fMin">Min. efficiency %</label><input id="fMin" type="number" min="0" max="150" value="0"></div>
       <span class="note" id="runeCount"></span>
     </div>
@@ -77,6 +70,7 @@
       <div class="field"><label for="aGrade">Grade</label><select id="aGrade"><option value="">All</option><option value="3">Rare</option><option value="4">Hero</option><option value="5">Legend</option></select></div>
       <div class="field"><label for="aLoc">Location</label><select id="aLoc"><option value="">All</option><option value="inv">Inventory</option><option value="eq">Equipped</option></select></div>
       <div class="field"><label for="aEff">Has effect</label><select id="aEff"></select></div>
+      <div class="field"><label for="aVerdict" title="Verdict from the Overview">Verdict</label><select id="aVerdict"><option value="">All</option><option value="keep">Keep</option><option value="power">Power-up</option><option value="sell">Sell</option></select></div>
       <div class="field"><label for="aMin">Min. efficiency %</label><input id="aMin" type="number" min="0" max="150" value="0"></div>
       <span class="note" id="artCount"></span>
     </div>
@@ -225,5 +219,6 @@
 
 <script src="assets/app.js?v=dev"></script>
 <script src="assets/bestiary.js?v=dev"></script>
+<script src="assets/overview.js?v=dev"></script>
 </body>
 </html>
