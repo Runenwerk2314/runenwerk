@@ -73,7 +73,9 @@ const TeamBuilder = (() => {
     if(BEATS[u.el]===content().el){ vec[4]+=15; parts.push(`${ELEM[u.el]} vs ${ELEM[content().el]}: CRI Rate +15%`); }
     return {vec, parts};
   }
-  const withBonus = (v, bv) => { const x=Float64Array.from(v); for(let k=0;k<8;k++) x[k]+=bv[k]; x.dm=v.dm; x.red=v.red; return x; };
+  const withBonus = (v, bv, sign=1) => { const x=Float64Array.from(v); for(let k=0;k<8;k++) x[k]+=sign*(bv[k]||0); x.dm=v.dm; x.red=v.red; return x; };
+  // Shown stats and the min / max fields are "sheet" stats like the in-game monster screen (no leader skill, no element bonus).
+  // The search itself runs on in-battle stats (the worker gets the bonus added to the base), so the min / max limits are shifted by the bonus.
   const bossOf = (cid, wave) => { const d=DUN&&DUN.dungeons.find(x=>x.id===cid); return d ? d.enemies.find(e=>e.boss&&(!wave||e.wave===wave)&&(wave||e.wave===4)) || null : null; };
 
   /* ---------- rendering ---------- */
@@ -101,10 +103,19 @@ const TeamBuilder = (() => {
     VL.forEach((l,i)=>{ const a=c.mins[i], b=c.maxs[i]; if(a!=null&&b!=null) lim.push(`${l} ${a}–${b}`); else if(a!=null) lim.push(`${l} ≥ ${a}`); else if(b!=null) lim.push(`${l} ≤ ${b}`); });
     return [ROLES[c.role].label, sets.length?sets.join(" + "):"any sets", ...lim].join(" · ");
   }
+  // dungeon hints as sheet values: what you need in battle minus the leader / element bonus
+  function hintVals(u){ const tp=topOf(S.cur), bv=bonusFor(u).vec; if(!tp) return {spd:0, acc:0};
+    return {spd:Math.max(0,Math.ceil(tp.fast.spd+1-bv[3])), acc:Math.max(0,Math.ceil(tp.res.res-15-bv[7]))}; }
+  // limits that can never be met: a max below what the monster has with no runes but the required set bonuses
+  function blockedLimits(u, c){
+    const v=baseVec(u,{},true); for(const sid of c.sets.filter(Boolean)) { const sb=setBonusVec(+sid,u.base); for(let k=0;k<8;k++) v[k]+=sb[k]; }
+    const out=[]; VL.forEach((l,k)=>{ if(c.maxs[k]!=null&&v[k]>+c.maxs[k]) out.push(`${l} max ${c.maxs[k]} is below ${fmt(v[k])}, what ${u.name} has without runes plus the chosen set bonuses`); });
+    return out;
+  }
   function cfgHtml(u, c){
     const b4=bossOf(S.cur,4), mm=VK.map((k,i)=>`<div class="field mmfield"><label>${VL[i]}</label><div class="mmrow"><input data-f="min" data-i="${i}" type="number" step="1" min="0" placeholder="min" aria-label="${VL[i]} minimum" value="${c.mins[i]??""}"><span aria-hidden="true">–</span><input data-f="max" data-i="${i}" type="number" step="1" min="0" placeholder="max" aria-label="${VL[i]} maximum" value="${c.maxs[i]??""}"></div></div>`).join("");
     const mains=[2,4,6].map(s=>`<div class="field"><label>Slot ${s}</label><select data-f="main" data-s="${s}"><option value="0">any</option>${MAINS[s].map(t=>`<option value="${t}"${+c.mains[s]===t?" selected":""}>${esc(STATN[t])}</option>`).join("")}</select></div>`).join("");
-    const tp=topOf(S.cur), hints=tp?`<div class="tbhints"><span class="note">Whole dungeon:</span><button type="button" class="linkbtn" data-hint="spd">min SPD ${tp.fast.spd+1} (faster than every enemy, ${esc(tp.fast.name)} ${tp.fast.spd})</button><button type="button" class="linkbtn" data-hint="acc">min ACC ${Math.max(0,tp.res.res-15)}% (highest RES ${tp.res.res}%)</button><span class="note">Without leader skill and tower bonus.</span></div>`:"";
+    const tp=topOf(S.cur), hv=hintVals(u), hints=tp?`<div class="tbhints"><span class="note">Whole dungeon:</span><button type="button" class="linkbtn" data-hint="spd">min SPD ${hv.spd} (in battle faster than every enemy, ${esc(tp.fast.name)} ${tp.fast.spd})</button><button type="button" class="linkbtn" data-hint="acc">min ACC ${hv.acc}% (highest RES ${tp.res.res}%)</button><span class="note">Leader skill and element bonus already taken off, tower bonus not counted.</span></div>`:"";
     return `<div class="tbcfg">
       <div class="tbrow"><div class="field"><label>Goal</label><select data-f="role">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}"${c.role===k?" selected":""}>${esc(r.label)}</option>`).join("")}</select></div>
         <div class="field"><label>Set A</label><select data-f="set" data-i="0">${setOpts(c.sets[0])}</select></div>
@@ -137,24 +148,25 @@ const TeamBuilder = (() => {
   function slotHtml(u, i, n){
     const c=cfgOf(u.id), st=cstate(S.cur), locked=st.builds[u.id], res=(R[S.cur]||{})[u.id];
     const b = locked || (res&&res.b) || null;
-    const bn=bonusFor(u), ref=refRunes(u), cur=withBonus(statsOf(u,ref,{}),bn.vec), refFrom=team().ref[u.id]?"preset build":"current build";
+    const bn=bonusFor(u), ref=refRunes(u), curS=statsOf(u,ref,{}), cur=withBonus(curS,bn.vec), refFrom=team().ref[u.id]?"preset build":"current build";
     const curAp=withRel(artsAp(equippedIds(u),GENERIC_DMG),cur);
     let body="";
     if(b){
       const rs=b.ids.map(id=>runeById.get(id)).filter(Boolean).sort((x,y)=>x.slot-y.slot), moved=rs.filter(r=>r.unit!==u.id).length;
       const tag = locked ? `<span class="tbtag lk">Locked for ${esc(content().short)}</span>` : `<span class="tbtag">New</span>`;
       body = `<div class="tbres">${tag}<span class="note">${b.sets.map(setName).join(" + ")||"no sets"} · avg. eff. ${pct(avgEff(rs))}% · ${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"} · compared with the ${refFrom}${rs.length<b.ids.length?` · ${b.ids.length-rs.length} rune(s) no longer in your data`:""}${res&&!locked&&res.proven===false?" · time limit reached, best found":""}</span></div>
-        <div class="statline">${statCells(b.v,cur)}</div>${metricCells(b.v,cur,withRel(artsAp(b.arts||[],GENERIC_DMG),b),curAp,u)}
+        <div class="statline">${statCells(withBonus(b.v,b.bonus||bn.vec,-1),curS)}</div>${metricCells(b.v,cur,withRel(artsAp(b.arts||[],GENERIC_DMG),b),curAp,u)}
         <div class="runelist">${rs.map(r=>runeCard(r,u)).join("")}</div>${b.arts&&(b.arts.some(Boolean)||b.relic)?artRow(b.arts,u,b.relic||0,b,false):""}`;
     } else if(res&&(res.st==="none"||res.st==="empty")){
-      body = `<p class="note tbfail">${res.st==="empty"?"At least one slot has no free rune that fits. Loosen the main stats or sets.":"No build meets all limits with the runes left for this monster. Lower a minimum or move the monster up."}</p><div class="statline">${statCells(cur)}</div>`;
+      const bl=res.st==="none"?blockedLimits(u,c):[];
+      body = `<p class="note tbfail">${res.st==="empty"?"At least one slot has no free rune that fits. Loosen the main stats or sets.":bl.length?esc(bl.join(". "))+".":"No build meets all limits with the runes left for this monster. Widen a min / max range (narrow ranges like SPD 180–182 are hard to hit exactly) or move the monster up."}</p><div class="statline">${statCells(curS)}</div>`;
     } else {
-      body = `<div class="statline">${statCells(cur)}</div>${metricCells(cur,null,curAp,null,u)}<p class="note">${esc(refFrom[0].toUpperCase()+refFrom.slice(1))}. Optimize the team to get a build.</p>`;
+      body = `<div class="statline">${statCells(curS)}</div>${metricCells(cur,null,curAp,null,u)}<p class="note">${esc(refFrom[0].toUpperCase()+refFrom.slice(1))}. Optimize the team to get a build.</p>`;
     }
     const isL=leaderUnit()===u, acts=`<span class="bacts">${btn("leader",isL,isL?"Leader of this team (its leader skill counts for everyone)":"Make this monster the leader",ICON_CROWN)}${b?btn("lock",!!locked,locked?`Unlock (frees these runes for the rest of the ${content().short} team)`:`Lock this build for ${content().short}`,locked?ICON_LOCK:ICON_UNLOCK):""}${btn("up",false,"Move up (earlier = first pick of runes)",ICON_UP,i===0)}${btn("down",false,"Move down",ICON_DOWN,i===n-1)}${btn("del",false,"Remove from the team",ICON_X)}</span>`;
     return `<article class="build tbslot${locked?" tblocked":""}" data-u="${u.id}">
       <div class="buildhead"><span class="rank">#${i+1}</span>${unitPortrait(u)}<div class="bhtxt"><strong class="tbname">${esc(u.name)}${leaderUnit()===u?' <span class="tbtag lk">Leader</span>':""}</strong><span class="note tbsum">${esc(cfgSummary(c))}</span></div>${acts}</div>
-      ${bn.parts.length?`<p class="note tblead">In battle: ${esc(bn.parts.join(" · "))}. All stats here include it.</p>`:""}
+      ${bn.parts.length?`<p class="note tblead">In battle: ${esc(bn.parts.join(" · "))}. Stats and min / max are shown without it, like the monster screen in the game; the search, damage, SPD and resist checks add it (CRI Rate counts up to 100% in battle).</p>`:""}
       <details class="tbdet"${b?"":" open"}><summary>Goal, sets &amp; stats</summary>${cfgHtml(u,c)}</details>
       ${body}</article>`;
   }
@@ -208,12 +220,12 @@ const TeamBuilder = (() => {
     delete R[S.cur]; save(); renderTeam(); renderContent();
     $("tbPresetBox").open=false;
   }
-  function lockBuild(uid, b){ const st=cstate(S.cur); st.builds[uid]={ids:b.ids.slice(), arts:(b.arts||[]).slice(), relic:b.relic||0, v:Array.from(b.v), sets:b.sets.slice(), dm:b.dm||0, red:b.red||0, at:Date.now()}; }
+  function lockBuild(uid, b){ const st=cstate(S.cur); st.builds[uid]={ids:b.ids.slice(), arts:(b.arts||[]).slice(), relic:b.relic||0, v:Array.from(b.v), sets:b.sets.slice(), dm:b.dm||0, red:b.red||0, bonus:(b.bonus||new Array(8).fill(0)).slice(), at:Date.now()}; }
   function onSlotClick(e){
     const art=e.target.closest(".tbslot"); if(!art) return; const uid=+art.dataset.u, t=team(), st=cstate(S.cur);
     const h=e.target.closest("[data-hint]");
     if(h){ const tp=topOf(S.cur), c=cfgOf(uid); if(!tp) return;
-      if(h.dataset.hint==="acc") c.mins[7]=Math.max(0,tp.res.res-15); else c.mins[3]=tp.fast.spd+1; save(); renderTeam(); return; }
+      const hv=hintVals(unitById.get(uid)); if(h.dataset.hint==="acc") c.mins[7]=hv.acc; else c.mins[3]=hv.spd; save(); renderTeam(); return; }
     const bt=e.target.closest(".bact"); if(!bt) return;
     const i=t.units.indexOf(uid), act=bt.dataset.act;
     if(act==="up"&&i>0){ [t.units[i-1],t.units[i]]=[t.units[i],t.units[i-1]]; }
@@ -237,9 +249,10 @@ const TeamBuilder = (() => {
     const mine=new Set(), mineA=new Set();
     for(const [k,b] of Object.entries(st.builds)){ if(+k===u.id) continue; b.ids.forEach(id=>mine.add(id)); (b.arts||[]).forEach(id=>id>0&&mineA.add(id)); }
     const mains={}; for(const s of [2,4,6]) if(+c.mains[s]) mains[s]=[+c.mains[s]];
-    return {sets:c.sets.filter(Boolean).map(Number), noBroken:!!c.noBroken, mains, mins:c.mins.map(x=>x==null?null:+x), maxs:c.maxs.map(x=>x==null?null:+x),
+    const bonus=bonusFor(u).vec;
+    return {sets:c.sets.filter(Boolean).map(Number), noBroken:!!c.noBroken, mains, mins:c.mins.map((x,k)=>x==null?null:+x+bonus[k]), maxs:c.maxs.map((x,k)=>x==null?null:+x+bonus[k]),
       weights:VK.map(k=>p?p[k]:0), wEff:p?p.eff:0, others:true, invOnly:false, stoOnly:false, useLocked:false, only12:o.only12, depth:o.depth, dominated:true, sim15:false,
-      topK:1, towers:{}, bonus:bonusFor(u).vec, goal:role.goal, artOpt:o.artOpt, artE:"any", artA:"any", artR:"any", timeLimit:15000,
+      topK:1, towers:{}, bonus, goal:role.goal, artOpt:o.artOpt, artE:"any", artA:"any", artR:"any", timeLimit:15000,
       runeBlocked:id=>takenR.has(id)||mine.has(id)||(o.mainLocks&&!!LOCKS[id]&&+LOCKS[id]!==u.id),
       artBlocked:id=>takenA.has(id)||mineA.has(id)||(o.mainLocks&&!!ALOCKS[id]&&+ALOCKS[id]!==u.id)};
   }
@@ -256,7 +269,7 @@ const TeamBuilder = (() => {
       if(cancelled) break;
       if(st.builds[u.id]) continue;
       const step=k++;
-      const {msg, cands}=buildJob(u, optionsFor(u,takenR,takenA), GENERIC_DMG);
+      const opt=optionsFor(u,takenR,takenA), {msg, cands}=buildJob(u, opt, GENERIC_DMG);
       const label=`Monster ${step+1} of ${todo.length} · ${u.name}`;
       status.textContent=label+" …";
       if(cands.some(c=>c.length===0)){ res[u.id]={st:"empty"}; renderTeam(); continue; }
@@ -264,7 +277,7 @@ const TeamBuilder = (() => {
       const out=await job.promise; job=null;
       if(out.cancelled) break;
       const b=out.top[0];
-      if(b){ res[u.id]={b, st:"new", proven:out.proven}; b.ids.forEach(id=>takenR.add(id)); (b.arts||[]).forEach(id=>id>0&&takenA.add(id)); }
+      if(b){ b.bonus=opt.bonus.slice(); res[u.id]={b, st:"new", proven:out.proven}; b.ids.forEach(id=>takenR.add(id)); (b.arts||[]).forEach(id=>id>0&&takenA.add(id)); }
       else res[u.id]={st:out.empty?"empty":"none"};
       if(S.cur===cid) renderTeam();
     }
