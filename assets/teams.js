@@ -14,6 +14,7 @@ const TeamBuilder = (() => {
     {id:"nc", name:"Necropolis", short:"Necro", deck:4},
     {id:"sf", name:"Steel Fortress", short:"Steel Fortress", deck:5},
     {id:"pc", name:"Punisher's Crypt", short:"Punisher's Crypt", deck:6},
+    {id:"sr", name:"Spiritual Realm", short:"Spiritual Realm", deck:3},
   ];
   const MAX = 5;
   const ROLES = {
@@ -159,7 +160,7 @@ const TeamBuilder = (() => {
     box.innerHTML = L.map((u,i)=>`<button type="button" class="mcard${i===pickI?" active":""}" data-add="${u.id}" tabindex="-1">${unitPortrait(u)}<span class="mtxt"><span class="mname">${esc(u.name)}</span><span class="mmeta">${u.stars}★ · Lv ${u.level}${u.runes.length?` · ${u.runes.length}/6 runes`:""}</span></span></button>`).join("") || `<p class="note mmore">No monster matches.</p>`;
     box._list=L;
   }
-  // in-game presets from the export (deck_list). Type 24, slot = dungeon·100 + preset: 1 Giants, 2 Dragons, 3 Spiritual Realm (not offered),
+  // in-game presets from the export (deck_list). Type 24, slot = dungeon·100 + preset: 1 Giants, 2 Dragons, 3 Spiritual Realm,
   // 4 Necropolis, 5 Steel Fortress, 6 Punisher's Crypt (1, 2, 3, 6 confirmed by Momo; 4 / 5 assumed)
   function renderPresets(){
     const el=$("tbPresets"), decks=DB&&DB.decks;

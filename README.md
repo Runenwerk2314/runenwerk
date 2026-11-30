@@ -6,7 +6,7 @@ Free rune optimizer for **Summoners War: Sky Arena**. Load the JSON file from th
 - **Runes**: every rune with efficiency and max efficiency, filterable
 - **Monsters**: final stats with runes; a click shows portrait, leader skill and skills (including your skill levels)
 - **Bestiary**: search every monster and filter by element, stars, type, awakening, source, owned/missing, buffs/debuffs, skill properties and leader skill
-- **Team Building**: rune up to 5 monsters for Giant's Keep, Dragon's Lair, Necropolis, Steel Fortress or Punisher's Crypt in one go, in priority order (monster 1 gets first pick). A rune is used once per team; runes locked for one team stay free for the other teams, like the in-game presets. Import a team from your in-game presets, see the Abyss Hard boss stats (`data/dungeons.json`) and how each build does against the wave 4 boss
+- **Team Building**: rune up to 5 monsters for Giant's Keep, Dragon's Lair, Necropolis, Steel Fortress, Punisher's Crypt or Spiritual Realm in one go, in priority order (monster 1 gets first pick). A rune is used once per team; runes locked for one team stay free for the other teams, like the in-game presets. Import a team from your in-game presets, see the Abyss Hard boss stats (`data/dungeons.json`) and how each build does against the wave 4 boss
 - **Optimizer**: the best 6 runes per monster based on sets, main stats, min. / max. stats and weights, optionally with the best element and archetype artifact and relic for your damage skill
 
 The file is read **only in your browser** and never uploaded. Login tokens, session keys, device data, friend and guild lists are discarded on import.
