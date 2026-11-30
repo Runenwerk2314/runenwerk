@@ -10,9 +10,10 @@ const Overview = (() => {
   const RATING = {6001:"Legend"};
   for(const [t,n] of Object.entries(TIERS)) [1,2,3].forEach(l=>RATING[t*1000+l]=n+" "+"I".repeat(l));
   const ratingName = id => RATING[id] || (id ? "Rank "+id : "Unranked");
-  // in-game emblem (images/ranks/<tier>-<level>.png); Legend and unknown ids stay text
+  // in-game emblem (images/ranks/<tier>-<level>.png, Legend: legend.png); unknown ids stay text
   const ratingEmblem = (id, size) => { const t=TIERS[Math.floor(id/1000)], l=id%1000, n=esc(ratingName(id));
-    return t&&l>=1&&l<=3 ? `<img class="oemb" src="images/ranks/${t.toLowerCase()}-${l}.png" alt="${n}" title="${n}" height="${size}">` : `<span class="orank">${n}</span>`; };
+    const src = id===6001 ? "images/ranks/legend.png" : t&&l>=1&&l<=3 ? `images/ranks/${t.toLowerCase()}-${l}.png` : "";
+    return src ? `<img class="oemb" src="${src}" alt="${n}" title="${n}" height="${size}">` : `<span class="orank">${n}</span>`; };
   // rune sets per Cairos dungeon (B12), artifact dungeons by artifact kind
   const RUNE_DUNGEONS = [
     {key:"gk", name:"Giant's Keep", sets:[1,3,4,8,10]},
