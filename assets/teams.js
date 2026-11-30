@@ -35,6 +35,7 @@ const TeamBuilder = (() => {
   if(!S || S.v!==1 || typeof S.c!=="object") S = {v:1, cur:"gk", c:{}};
   let DUN = null;              // data/dungeons.json
   const R = {};                // results of the last run per content: {[unit]: {b, st:"new"|"kept"|"none"|"empty", proven}}
+  const openCfg = new Set();   // monsters whose settings stay open across re-renders
   let job = null, running = false, cancelled = false, adding = false, pickQ = "", pickI = 0;
   const save = () => lsSet("runenwerk.teams", S);
   const content = () => CONTENTS.find(c=>c.id===S.cur) || CONTENTS[0];
@@ -48,7 +49,7 @@ const TeamBuilder = (() => {
   const team = () => cstate(S.cur).teams[0];
   const units = () => team().units.map(id=>unitById.get(id)).filter(Boolean);
   const cfgOf = uid => { const t=team(); const c=t.cfg[uid] || (t.cfg[uid]={});
-    if(!ROLES[c.role]) c.role="avg"; if(!Array.isArray(c.sets)) c.sets=[0,0,0]; while(c.sets.length<3) c.sets.push(0); if(!c.mains) c.mains={2:0,4:0,6:0};
+    if(!ROLES[c.role]) c.role="avg"; if(!Array.isArray(c.sets)) c.sets=[0,0,0]; while(c.sets.length<3) c.sets.push(0); if(!Array.isArray(c.altA)) c.altA=[]; if(!c.mains) c.mains={2:0,4:0,6:0};
     if(!Array.isArray(c.mins)) c.mins=new Array(8).fill(null); if(!Array.isArray(c.maxs)) c.maxs=new Array(8).fill(null); return c; };
   // rune id -> other contents that locked it (shown on rune cards)
   function lockedElsewhere(rid, artifact){
@@ -97,9 +98,18 @@ const TeamBuilder = (() => {
     el.innerHTML = `<div class="tbbosses">${tcard}${card(b4,"Final boss · wave 4")}${card(b2,"Mid boss · wave 2")}</div>
       <details class="tbwaves"><summary class="note">All enemies by wave (${esc(DUN.mode)})</summary><div class="tablebox"><table><thead><tr><th class="num">Wave</th><th>Enemy</th><th class="num">HP</th><th class="num">ATK</th><th class="num">DEF</th><th class="num">SPD</th><th class="num">RES</th><th class="num">ACC</th><th class="num">CRI Rate</th></tr></thead><tbody>${d.enemies.map(enemyRow).join("")}</tbody></table></div><p class="note">Same enemies in one wave are listed once.</p></details>`;
   }
-  function setOpts(sel){ return `<option value="0">– any –</option>`+Object.entries(SETS).filter(([,v])=>v[1]>0).sort((a,b)=>a[1][0].localeCompare(b[1][0])).map(([k,v])=>`<option value="${k}"${+k===+sel?" selected":""}>${esc(v[0])} (${v[1]})</option>`).join(""); }
+  // set choices: at most 6 pieces in total (one 4-set + one 2-set, or three 2-sets); options that don't fit with the other fields are disabled.
+  // Set A can hold alternatives ("Fatal or Rage"): every alternative is searched and the best build wins.
+  const pcs = id => +id ? (SETS[id]||[0,0])[1] : 0;
+  const aPieces = c => Math.max(0, ...[c.sets[0], ...c.altA].map(pcs));
+  function setOpts(sel, other, none){ return `<option value="0">${none||"– any –"}</option>`+Object.entries(SETS).filter(([,v])=>v[1]>0).sort((a,b)=>a[1][0].localeCompare(b[1][0])).map(([k,v])=>{ const bad=v[1]+other>6&&+k!==+sel; return `<option value="${k}"${+k===+sel?" selected":""}${bad?" disabled":""}>${esc(v[0])} (${v[1]})${bad?" · too many pieces":""}</option>`; }).join(""); }
+  function setVariants(c){
+    const A=[...new Set([c.sets[0], ...c.altA].map(Number).filter(Boolean))], out=[];
+    for(const a of (A.length?A:[0])){ const v=[a, +c.sets[1], +c.sets[2]].filter(Boolean); if(v.reduce((x,y)=>x+pcs(y),0)<=6) out.push(v); }
+    return out.length?out:[[+c.sets[1], +c.sets[2]].filter(Boolean)];
+  }
   function cfgSummary(c){
-    const sets=c.sets.filter(Boolean).map(setName), lim=[];
+    const A=[c.sets[0], ...c.altA].filter(Boolean).map(setName), sets=[A.join(" or "), ...c.sets.slice(1).filter(Boolean).map(setName)].filter(Boolean), lim=[];
     VL.forEach((l,i)=>{ const a=c.mins[i], b=c.maxs[i]; if(a!=null&&b!=null) lim.push(`${l} ${a}–${b}`); else if(a!=null) lim.push(`${l} ≥ ${a}`); else if(b!=null) lim.push(`${l} ≤ ${b}`); });
     return [ROLES[c.role].label, sets.length?sets.join(" + "):"any sets", ...lim].join(" · ");
   }
@@ -108,7 +118,7 @@ const TeamBuilder = (() => {
     return {spd:Math.max(0,Math.ceil(tp.fast.spd+1-bv[3])), acc:Math.max(0,Math.ceil(tp.res.res-15-bv[7]))}; }
   // limits that can never be met: a max below what the monster has with no runes but the required set bonuses
   function blockedLimits(u, c){
-    const v=baseVec(u,{},true); for(const sid of c.sets.filter(Boolean)) { const sb=setBonusVec(+sid,u.base); for(let k=0;k<8;k++) v[k]+=sb[k]; }
+    const v=baseVec(u,{},true); for(const sid of (c.altA.filter(Boolean).length?c.sets.slice(1):c.sets).filter(Boolean)) { const sb=setBonusVec(+sid,u.base); for(let k=0;k<8;k++) v[k]+=sb[k]; }
     const out=[]; VL.forEach((l,k)=>{ if(c.maxs[k]!=null&&v[k]>+c.maxs[k]) out.push(`${l} max ${c.maxs[k]} is below ${fmt(v[k])}, what ${u.name} has without runes plus the chosen set bonuses`); });
     return out;
   }
@@ -118,9 +128,11 @@ const TeamBuilder = (() => {
     const tp=topOf(S.cur), hv=hintVals(u), hints=tp?`<div class="tbhints"><span class="note">Whole dungeon:</span><button type="button" class="linkbtn" data-hint="spd">min SPD ${hv.spd} (in battle faster than every enemy, ${esc(tp.fast.name)} ${tp.fast.spd})</button><button type="button" class="linkbtn" data-hint="acc">min ACC ${hv.acc}% (highest RES ${tp.res.res}%)</button><span class="note">Leader skill and element bonus already taken off, tower bonus not counted.</span></div>`:"";
     return `<div class="tbcfg">
       <div class="tbrow"><div class="field"><label>Goal</label><select data-f="role">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}"${c.role===k?" selected":""}>${esc(r.label)}</option>`).join("")}</select></div>
-        <div class="field"><label>Set A</label><select data-f="set" data-i="0">${setOpts(c.sets[0])}</select></div>
-        <div class="field"><label>Set B</label><select data-f="set" data-i="1">${setOpts(c.sets[1])}</select></div>
-        <div class="field" title="For three 2-piece sets, e.g. Fight + Fight + Fight: pick the same set in A, B and C"><label>Set C</label><select data-f="set" data-i="2">${setOpts(c.sets[2])}</select></div>
+        <div class="field"><label>Set A</label><select data-f="set" data-i="0">${setOpts(c.sets[0],pcs(c.sets[1])+pcs(c.sets[2]))}</select></div>
+        ${c.altA.map((x,j)=>`<div class="field"><label>or</label><select data-f="alt" data-i="${j}">${setOpts(x,pcs(c.sets[1])+pcs(c.sets[2]),"– remove –")}</select></div>`).join("")}
+        ${+c.sets[0]?`<button type="button" class="linkbtn tbaddalt" data-addalt="1" title="Search other sets for Set A too, e.g. Fatal or Rage; the best build wins">+ or</button>`:""}
+        <div class="field"><label>Set B</label><select data-f="set" data-i="1">${setOpts(c.sets[1],aPieces(c)+pcs(c.sets[2]))}</select></div>
+        <div class="field" title="For three 2-piece sets, e.g. Fight + Fight + Fight: pick the same set in A, B and C"><label>Set C</label><select data-f="set" data-i="2">${setOpts(c.sets[2],aPieces(c)+pcs(c.sets[1]))}</select></div>
         ${mains}
         <label class="check"><input type="checkbox" data-f="nb"${c.noBroken?" checked":""}> no broken sets</label></div>
       <div class="statgrid mmgrid tbmm">${mm}</div>${hints}</div>`;
@@ -167,7 +179,7 @@ const TeamBuilder = (() => {
     return `<article class="build tbslot${locked?" tblocked":""}" data-u="${u.id}">
       <div class="buildhead"><span class="rank">#${i+1}</span>${unitPortrait(u)}<div class="bhtxt"><strong class="tbname">${esc(u.name)}${leaderUnit()===u?' <span class="tbtag lk">Leader</span>':""}</strong><span class="note tbsum">${esc(cfgSummary(c))}</span></div>${acts}</div>
       ${bn.parts.length?`<p class="note tblead">In battle: ${esc(bn.parts.join(" · "))}. Stats and min / max are shown without it, like the monster screen in the game; the search, damage, SPD and resist checks add it (CRI Rate counts up to 100% in battle).</p>`:""}
-      <details class="tbdet"${b?"":" open"}><summary>Goal, sets &amp; stats</summary>${cfgHtml(u,c)}</details>
+      <details class="tbdet" data-u="${u.id}"${!b||openCfg.has(u.id)?" open":""}><summary>Goal, sets &amp; stats</summary>${cfgHtml(u,c)}</details>
       ${body}</article>`;
   }
   function renderTeam(){
@@ -223,6 +235,7 @@ const TeamBuilder = (() => {
   function lockBuild(uid, b){ const st=cstate(S.cur); st.builds[uid]={ids:b.ids.slice(), arts:(b.arts||[]).slice(), relic:b.relic||0, v:Array.from(b.v), sets:b.sets.slice(), dm:b.dm||0, red:b.red||0, bonus:(b.bonus||new Array(8).fill(0)).slice(), at:Date.now()}; }
   function onSlotClick(e){
     const art=e.target.closest(".tbslot"); if(!art) return; const uid=+art.dataset.u, t=team(), st=cstate(S.cur);
+    if(e.target.closest("[data-addalt]")){ const c=cfgOf(uid); c.altA.push(0); openCfg.add(uid); save(); renderTeam(); return; }
     const h=e.target.closest("[data-hint]");
     if(h){ const tp=topOf(S.cur), c=cfgOf(uid); if(!tp) return;
       const hv=hintVals(unitById.get(uid)); if(h.dataset.hint==="acc") c.mins[7]=hv.acc; else c.mins[3]=hv.spd; save(); renderTeam(); return; }
@@ -238,7 +251,9 @@ const TeamBuilder = (() => {
   function onCfg(e){
     const f=e.target.dataset.f; if(!f) return; const art=e.target.closest(".tbslot"); if(!art) return;
     const c=cfgOf(+art.dataset.u), v=e.target.value, num=v===""?null:+v;
-    if(f==="role") c.role=v; else if(f==="set") c.sets[+e.target.dataset.i]=+v; else if(f==="main") c.mains[e.target.dataset.s]=+v;
+    if(f==="set"||f==="alt"){ if(f==="set") c.sets[+e.target.dataset.i]=+v; else { if(+v) c.altA[+e.target.dataset.i]=+v; else c.altA.splice(+e.target.dataset.i,1); }
+      if(!+c.sets[0]) c.altA=[]; save(); openCfg.add(+art.dataset.u); renderTeam(); return; }
+    if(f==="role") c.role=v; else if(f==="main") c.mains[e.target.dataset.s]=+v;
     else if(f==="nb") c.noBroken=e.target.checked; else if(f==="min") c.mins[+e.target.dataset.i]=num; else if(f==="max") c.maxs[+e.target.dataset.i]=num;
     save(); art.querySelector(".tbsum").textContent=cfgSummary(c);
   }
@@ -269,16 +284,23 @@ const TeamBuilder = (() => {
       if(cancelled) break;
       if(st.builds[u.id]) continue;
       const step=k++;
-      const opt=optionsFor(u,takenR,takenA), {msg, cands}=buildJob(u, opt, GENERIC_DMG);
-      const label=`Monster ${step+1} of ${todo.length} · ${u.name}`;
-      status.textContent=label+" …";
-      if(cands.some(c=>c.length===0)){ res[u.id]={st:"empty"}; renderTeam(); continue; }
-      job=runJob(msg,{onProgress:(p,v)=>{ prog.style.width=((step+p)/todo.length*100)+"%"; status.textContent=`${label} · ${fmt(v)} builds checked`; }});
-      const out=await job.promise; job=null;
-      if(out.cancelled) break;
-      const b=out.top[0];
-      if(b){ b.bonus=opt.bonus.slice(); res[u.id]={b, st:"new", proven:out.proven}; b.ids.forEach(id=>takenR.add(id)); (b.arts||[]).forEach(id=>id>0&&takenA.add(id)); }
-      else res[u.id]={st:out.empty?"empty":"none"};
+      const opt=optionsFor(u,takenR,takenA), vars=setVariants(cfgOf(u.id));
+      let best=null, bestProven=true, allEmpty=true;
+      for(let vi=0; vi<vars.length && !cancelled; vi++){
+        const {msg, cands}=buildJob(u, {...opt, sets:vars[vi]}, GENERIC_DMG);
+        const label=`Monster ${step+1} of ${todo.length} · ${u.name}${vars.length>1?` · ${vars[vi].map(setName).join(" + ")||"any sets"} (${vi+1}/${vars.length})`:""}`;
+        status.textContent=label+" …";
+        if(cands.some(c=>c.length===0)) continue;
+        job=runJob(msg,{onProgress:(p,v)=>{ prog.style.width=((step+(vi+p)/vars.length)/todo.length*100)+"%"; status.textContent=`${label} · ${fmt(v)} builds checked`; }});
+        const out=await job.promise; job=null;
+        if(out.cancelled) break;
+        if(!out.empty) allEmpty=false;
+        const b=out.top[0]; if(b&&(!best||b.sc>best.sc)){ best=b; bestProven=out.proven; }
+      }
+      if(cancelled) break;
+      const b=best;
+      if(b){ b.bonus=opt.bonus.slice(); res[u.id]={b, st:"new", proven:bestProven}; b.ids.forEach(id=>takenR.add(id)); (b.arts||[]).forEach(id=>id>0&&takenA.add(id)); }
+      else res[u.id]={st:allEmpty?"empty":"none"};
       if(S.cur===cid) renderTeam();
     }
     running=false; $("tbStop").disabled=true; prog.style.width=cancelled?prog.style.width:"100%";
@@ -294,6 +316,7 @@ const TeamBuilder = (() => {
     $("tbSlots").addEventListener("click",onSlotClick);
     $("tbSlots").addEventListener("change",onCfg);
     $("tbSlots").addEventListener("input",e=>{ if(e.target.type==="number") onCfg(e); });
+    $("tbSlots").addEventListener("toggle",e=>{ const d=e.target; if(!d.classList||!d.classList.contains("tbdet")) return; if(d.open) openCfg.add(+d.dataset.u); else openCfg.delete(+d.dataset.u); },true);
     const s=$("tbSearch");
     s.addEventListener("focus",()=>{ adding=true; renderPick(); });
     s.addEventListener("input",()=>{ pickQ=s.value; pickI=0; adding=true; renderPick(); });
