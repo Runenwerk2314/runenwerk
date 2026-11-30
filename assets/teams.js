@@ -9,14 +9,23 @@
 const TeamBuilder = (() => {
   const $ = id => document.getElementById(id);
   const CONTENTS = [
-    {id:"gk", name:"Giant's Keep", short:"Giants", deck:1, el:1},
-    {id:"dl", name:"Dragon's Lair", short:"Dragons", deck:2, el:2},
-    {id:"nc", name:"Necropolis", short:"Necro", deck:3, el:5},
-    {id:"sf", name:"Steel Fortress", short:"Steel Fortress", deck:5, el:3},
-    {id:"pc", name:"Punisher's Crypt", short:"Punisher's Crypt", deck:6, el:4},
-    {id:"sr", name:"Spiritual Realm", short:"Spiritual Realm", deck:4, el:3},
+    {id:"gk", grp:"cd", name:"Giant's Keep", short:"Giants", deck:1, el:1},
+    {id:"dl", grp:"cd", name:"Dragon's Lair", short:"Dragons", deck:2, el:2},
+    {id:"nc", grp:"cd", name:"Necropolis", short:"Necro", deck:3, el:5},
+    {id:"sf", grp:"cd", name:"Steel Fortress", short:"Steel Fortress", deck:5, el:3},
+    {id:"pc", grp:"cd", name:"Punisher's Crypt", short:"Punisher's Crypt", deck:6, el:4},
+    {id:"sr", grp:"cd", name:"Spiritual Realm", short:"Spiritual Realm", deck:4, el:3},
+    // PvP: no fixed enemy, so no enemy stats and no element bonus. Leader skills for Arena / Guild count.
+    // Presets (a guess from the export): deck type 1 = Arena offense decks (4 monsters), type 2 = guild battle decks (3 monsters),
+    // the Arena defense comes from defense_deck_info (stored as type -1).
+    {id:"ao", grp:"ar", name:"Arena Offense", short:"Arena Offense", ptype:1, max:4, area:"Arena", pvp:true},
+    {id:"ad", grp:"ar", name:"Arena Defense", short:"Arena Defense", ptype:-1, max:4, area:"Arena", pvp:true},
+    {id:"gw", grp:"gw", name:"World Guild War", short:"WGW", ptype:2, max:3, area:"Guild", pvp:true},
+    {id:"sg", grp:"sg", name:"Siege Battle", short:"Siege", ptype:2, max:3, area:"Guild", pvp:true},
   ];
-  const MAX = 5;
+  const GROUPS = [{id:"cd", name:"Cairos Dungeon"}, {id:"ar", name:"Arena"}, {id:"gw", name:"World Guild War"}, {id:"sg", name:"Siege Battle"}];
+  const maxOf = c => c.max || 5;
+  const VARS = 3;              // team variants per run: #1 is the best, #2 and #3 must use clearly different runes
   // element advantage: attacker element -> element it beats (Water > Fire > Wind > Water, Light <-> Dark). Advantage gives +15% CRI Rate.
   const BEATS = {1:2, 2:3, 3:1, 4:5, 5:4};
   const LEAD_STAT = {"HP":0, "Attack Power":1, "Defense":2, "Attack Speed":3, "Critical Rate":4, "Critical DMG":5, "Resistance":6, "Accuracy":7};
@@ -34,7 +43,9 @@ const TeamBuilder = (() => {
   let S = lsGet("runenwerk.teams", null);
   if(!S || S.v!==1 || typeof S.c!=="object") S = {v:1, cur:"gk", c:{}};
   let DUN = null;              // data/dungeons.json
-  const R = {};                // results of the last run per content: {[unit]: {b, st:"new"|"kept"|"none"|"empty", proven}}
+  const R = {};                // results of the last run per content: {vars:[{[unit]: {b, st:"new"|"kept"|"none"|"empty", proven}}], sel}
+  const curRes = () => { const r=R[S.cur]; return r ? (r.vars[r.sel]||r.vars[0]||{}) : {}; };
+  let menuOpen = "";           // group whose dropdown is open
   const openCfg = new Set();   // monsters whose settings stay open across re-renders
   let job = null, running = false, cancelled = false, adding = false, pickQ = "", pickI = 0;
   const save = () => lsSet("runenwerk.teams", S);
@@ -66,12 +77,12 @@ const TeamBuilder = (() => {
   function bonusFor(u){
     const vec=new Array(8).fill(0), parts=[]; if(!cstate(S.cur).opts.lead) return {vec, parts};
     const L=leaderUnit(), m=L&&MONSTERS.get(L.master), ls=m&&m.leader, k=ls?LEAD_STAT[ls.stat]:undefined;
-    if(ls&&k!==undefined&&(ls.area==="General"||ls.area==="Dungeon"||(ls.area==="Element"&&ls.element===ELEM[u.el]))){
+    if(ls&&k!==undefined&&(ls.area==="General"||ls.area===(content().area||"Dungeon")||(ls.area==="Element"&&ls.element===ELEM[u.el]))){
       const base=[u.base.hp,u.base.atk,u.base.def,u.base.spd][k];
       vec[k]+= k<4 ? base*ls.amount/100 : ls.amount;
       parts.push(`Leader (${L.name}): ${VL[k]} +${ls.amount}%`);
     }
-    if(BEATS[u.el]===content().el){ vec[4]+=15; parts.push(`${ELEM[u.el]} vs ${ELEM[content().el]}: CRI Rate +15%`); }
+    if(content().el&&BEATS[u.el]===content().el){ vec[4]+=15; parts.push(`${ELEM[u.el]} vs ${ELEM[content().el]}: CRI Rate +15%`); }
     return {vec, parts};
   }
   const withBonus = (v, bv, sign=1) => { const x=Float64Array.from(v); for(let k=0;k<8;k++) x[k]+=sign*(bv[k]||0); x.dm=v.dm; x.red=v.red; return x; };
@@ -84,13 +95,21 @@ const TeamBuilder = (() => {
     if(!$("v-team")) return;
     renderContent(); renderBoss(); renderTeam(); renderOpts();
   }
+  // top level: Cairos Dungeon, Arena, World Guild War, Siege Battle; a group with several contents opens a dropdown
+  function counts(c){ const st=S.c[c.id], n=st&&st.teams&&st.teams[0]?st.teams[0].units.filter(id=>unitById.has(id)).length:0, l=st&&st.builds?Object.keys(st.builds).filter(id=>unitById.has(+id)).length:0;
+    return n?` <span class="tbn">${l}/${n}</span>`:""; }
   function renderContent(){
-    $("tbContent").innerHTML = CONTENTS.map(c=>{ const st=S.c[c.id], n=st&&st.teams&&st.teams[0]?st.teams[0].units.filter(id=>unitById.has(id)).length:0, l=st&&st.builds?Object.keys(st.builds).filter(id=>unitById.has(+id)).length:0;
-      return `<button type="button" class="chip" data-c="${c.id}" aria-pressed="${c.id===S.cur}">${esc(c.name)}${n?` <span class="tbn">${l}/${n}</span>`:""}</button>`; }).join("");
+    const cur=content();
+    $("tbContent").innerHTML = GROUPS.map(g=>{ const items=CONTENTS.filter(c=>c.grp===g.id), on=cur.grp===g.id;
+      if(items.length===1) return `<button type="button" class="chip" data-c="${items[0].id}" aria-pressed="${on}">${esc(g.name)}${counts(items[0])}</button>`;
+      const open=menuOpen===g.id;
+      return `<div class="tbgrp"><button type="button" class="chip tbgbtn" data-g="${g.id}" aria-pressed="${on}" aria-haspopup="true" aria-expanded="${open}">${esc(g.name)}${on?`<span class="tbgcur"> · ${esc(cur.name)}</span>`:""}<svg class="tbcaret" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        ${open?`<div class="tbmenu" role="menu">${items.map(c=>`<button type="button" role="menuitemradio" class="tbmitem" data-c="${c.id}" aria-checked="${c.id===S.cur}">${esc(c.name)}${counts(c)}</button>`).join("")}</div>`:""}</div>`; }).join("");
   }
   function enemyRow(e){ return `<tr class="${e.boss?"tbboss":""}"><td class="num">${e.wave}</td><td>${esc(e.name)}${e.boss?' <span class="pill">Boss</span>':""}</td><td class="num">${fmt(e.hp)}</td><td class="num">${fmt(e.atk)}</td><td class="num">${fmt(e.def)}</td><td class="num">${e.spd}</td><td class="num">${e.res}%</td><td class="num">${e.acc}%</td><td class="num">${e.cr}%</td></tr>`; }
   function renderBoss(){
-    const el=$("tbBoss"), d=DUN&&DUN.dungeons.find(x=>x.id===S.cur);
+    const el=$("tbBoss"), d=DUN&&DUN.dungeons.find(x=>x.id===S.cur), c=content();
+    if(c.pvp){ el.innerHTML=`<div class="tbbosses"><div class="tbbcard"><span class="lbl">${esc(c.name)} · ${maxOf(c)} monsters</span><strong>No fixed enemy</strong><span class="note">Leader skills count when they work everywhere, in ${c.area==="Arena"?"the Arena":"guild content (Guild leader skills)"} or for the monster's element. There is no element bonus because the enemy team changes. Set SPD and ACC limits yourself.</span><span class="note">A rune is used only once in this team; runes locked here stay free for your dungeon teams and other PvP teams.</span></div></div>`; return; }
     if(!d){ el.innerHTML=`<p class="note">Enemy stats are not available.</p>`; return; }
     const b4=bossOf(S.cur,4), b2=bossOf(S.cur,2);
     const card=(b,lbl)=>b?`<div class="tbbcard"><span class="lbl">${lbl}</span><strong>${esc(b.name)}</strong><span class="note">HP ${fmt(b.hp)} · ATK ${fmt(b.atk)} · DEF ${fmt(b.def)} · SPD ${b.spd} · RES ${b.res}% · ACC ${b.acc}%</span><span class="note">Your debuffs always land at least 85% of the time when your ACC ≥ ${Math.max(0,b.res-15)}%.</span></div>`:"";
@@ -158,7 +177,7 @@ const TeamBuilder = (() => {
     return `<div class="statline metrics tbmetrics">${cells.join("")}</div>`;
   }
   function slotHtml(u, i, n){
-    const c=cfgOf(u.id), st=cstate(S.cur), locked=st.builds[u.id], res=(R[S.cur]||{})[u.id];
+    const c=cfgOf(u.id), st=cstate(S.cur), locked=st.builds[u.id], res=curRes()[u.id];
     const b = locked || (res&&res.b) || null;
     const bn=bonusFor(u), ref=refRunes(u), curS=statsOf(u,ref,{}), cur=withBonus(curS,bn.vec), refFrom=team().ref[u.id]?"preset build":"current build";
     const curAp=withRel(artsAp(equippedIds(u),GENERIC_DMG),cur);
@@ -182,13 +201,33 @@ const TeamBuilder = (() => {
       <details class="tbdet" data-u="${u.id}"${!b||openCfg.has(u.id)?" open":""}><summary>Goal, sets &amp; stats</summary>${cfgHtml(u,c)}</details>
       ${body}</article>`;
   }
+  // the main stat a monster's goal cares about, to sum up how a variant differs from variant 1
+  function keyMetric(u, b){
+    const r=cfgOf(u.id).role, m=metricsOf(b.v,GENERIC_DMG,withRel(artsAp(b.arts||[],GENERIC_DMG),b));
+    if(r==="avg") return ["Avg DMG",m.avg]; if(r==="dmg") return ["DMG",m.dmg]; if(r==="ehp"||r==="bruiser") return ["E.HP",m.ehp];
+    if(r==="spd"||r==="fast") return ["SPD",b.v[3]]; return ["eff.",avgEff(b.ids.map(id=>runeById.get(id)).filter(Boolean))];
+  }
+  function varLine(j){
+    const vs=R[S.cur].vars, a=vs[0], z=vs[j], ch=[]; let runes=0;
+    for(const u of units()){ const x=a[u.id]&&a[u.id].b, y=z[u.id]&&z[u.id].b; if(!x||!y) continue; runes+=y.ids.length-overlap(y.ids,x.ids);
+      const [l,mx]=keyMetric(u,x), [,my]=keyMetric(u,y), d=l==="SPD"?my-mx:(mx?(my-mx)/mx*100:0);
+      if(Math.round(d)!==0) ch.push({t:`${u.name} ${l} ${d>0?"+":"−"}${fmt(Math.abs(d))}${l==="SPD"?"":"%"}`, a:Math.abs(d)}); }
+    ch.sort((p,q)=>q.a-p.a);
+    return `${runes} other rune${runes===1?"":"s"} · ${ch.length?ch.slice(0,3).map(c=>c.t).join(" · "):"same key stats"}`;
+  }
+  function renderVars(){
+    const el=$("tbVars"), r=R[S.cur]; if(!el) return;
+    if(!r||r.vars.length<2){ el.hidden=true; el.innerHTML=""; return; }
+    el.hidden=false;
+    el.innerHTML=`<div class="tbvars" role="tablist" aria-label="Team variants">${r.vars.map((v,j)=>`<button type="button" role="tab" class="tbvar${j?"":" best"}" data-var="${j}" aria-selected="${j===r.sel}"><strong>Variant ${j+1}</strong><span class="note">${j?esc(varLine(j)):"Best team"}</span></button>`).join("")}</div>`;
+  }
   function renderTeam(){
-    const list=units(), t=team();
-    $("tbHead").innerHTML = `<h3>${esc(content().name)} team</h3><span class="note">${list.length}/${MAX} monsters${t.from?` · from ${esc(t.from)}`:""}</span>`;
-    $("tbSlots").innerHTML = list.length ? list.map((u,i)=>slotHtml(u,i,list.length)).join("") : `<p class="empty">No monsters yet. Add up to ${MAX} below or import one of your in-game presets. The first monster gets the best runes first.</p>`;
-    $("tbAddBox").hidden = list.length>=MAX;
+    const list=units(), t=team(); renderVars();
+    $("tbHead").innerHTML = `<h3>${esc(content().name)} team</h3><span class="note">${list.length}/${maxOf(content())} monsters${t.from?` · from ${esc(t.from)}`:""}</span>`;
+    $("tbSlots").innerHTML = list.length ? list.map((u,i)=>slotHtml(u,i,list.length)).join("") : `<p class="empty">No monsters yet. Add up to ${maxOf(content())} below or import one of your in-game presets. The first monster gets the best runes first.</p>`;
+    $("tbAddBox").hidden = list.length>=maxOf(content());
     renderPresets(); renderPick();
-    const st=cstate(S.cur), anyRes=list.some(u=>{ const r=(R[S.cur]||{})[u.id]; return r&&r.b&&!st.builds[u.id]; }), anyLock=list.some(u=>st.builds[u.id]);
+    const st=cstate(S.cur), anyRes=list.some(u=>{ const r=curRes()[u.id]; return r&&r.b&&!st.builds[u.id]; }), anyLock=list.some(u=>st.builds[u.id]);
     $("tbLockAll").disabled=!anyRes; $("tbUnlockAll").disabled=!anyLock; $("tbRun").disabled=running||!list.length;
   }
   function renderOpts(){
@@ -211,24 +250,26 @@ const TeamBuilder = (() => {
   }
   // in-game presets from the export (deck_list). Type 24, slot = dungeon·100 + preset: 1 Giants, 2 Dragons, 3 Necropolis,
   // 4 Spiritual Realm, 5 Steel Fortress, 6 Punisher's Crypt (confirmed by Momo)
+  const presetMatch = (d,c) => c.pvp ? d.type===c.ptype : d.type===24&&Math.floor(d.seq/100)===c.deck;
+  const presetName = (d,c) => c.ptype===-1 ? "Arena defense" : c.pvp ? `${c.ptype===1?"Arena":"Guild"} deck ${d.seq}` : `${c.short} preset ${d.seq%100}`;
   function renderPresets(){
     const el=$("tbPresets"), decks=DB&&DB.decks;
     if(!DB||DB.demo){ el.innerHTML=`<p class="note">Load your JSON to import your in-game presets.</p>`; return; }
     if(!decks){ el.innerHTML=`<p class="note">Load your JSON again to see your in-game presets here.</p>`; return; }
-    const c=content(), likely=d=>d.type===24&&Math.floor(d.seq/100)===c.deck;
-    const row=d=>`<button type="button" class="tbpreset" data-deck="${d.type}:${d.seq}"><span class="tbptitle">${likely(d)?`${esc(c.short)} preset ${d.seq%100}`:`Preset ${d.type}-${d.seq}`}</span><span class="tbppics">${d.units.slice(0,6).map(id=>{ const u=unitById.get(id); return u?`<span title="${esc(u.name)}">${tinyPortrait(u)}</span>`:""; }).join("")}</span><span class="note">${d.units.map(id=>esc((unitById.get(id)||{}).name||"?")).join(", ")}</span></button>`;
+    const c=content(), likely=d=>presetMatch(d,c);
+    const row=d=>`<button type="button" class="tbpreset" data-deck="${d.type}:${d.seq}"><span class="tbptitle">${likely(d)?esc(presetName(d,c)):`Preset ${d.type}-${d.seq}`}</span><span class="tbppics">${d.units.slice(0,6).map(id=>{ const u=unitById.get(id); return u?`<span title="${esc(u.name)}">${tinyPortrait(u)}</span>`:""; }).join("")}</span><span class="note">${d.units.map(id=>esc((unitById.get(id)||{}).name||"?")).join(", ")}</span></button>`;
     const a=decks.filter(likely), b=decks.filter(d=>!likely(d));
     el.innerHTML = (a.length?`<p class="note">Probably your ${esc(c.name)} presets:</p><div class="tbplist">${a.map(row).join("")}</div>`:`<p class="note">No preset found that looks like ${esc(c.name)}.</p>`)
       + (b.length?`<details><summary class="note">All other presets (${b.length})</summary><div class="tbplist">${b.map(row).join("")}</div></details>`:"");
   }
 
   /* ---------- actions ---------- */
-  function addUnit(id){ const t=team(); if(t.units.length>=MAX||t.units.includes(+id)) return; t.units.push(+id); cfgOf(+id); save(); pickQ=""; $("tbSearch").value=""; renderTeam(); renderContent(); if(t.units.length<MAX) $("tbSearch").focus(); }
+  function addUnit(id){ const t=team(); if(t.units.length>=maxOf(content())||t.units.includes(+id)) return; t.units.push(+id); cfgOf(+id); save(); pickQ=""; $("tbSearch").value=""; renderTeam(); renderContent(); if(t.units.length<maxOf(content())) $("tbSearch").focus(); }
   function importDeck(key){
     const [ty,sq]=key.split(":").map(Number), d=(DB.decks||[]).find(x=>x.type===ty&&x.seq===sq); if(!d) return;
-    const t=team(), c=content(), ids=d.units.filter((id,i,a)=>a.indexOf(id)===i).slice(0,MAX);
+    const t=team(), c=content(), ids=d.units.filter((id,i,a)=>a.indexOf(id)===i).slice(0,maxOf(c));
     t.units=ids; t.leader=d.leader&&ids.includes(d.leader)?d.leader:ids[0]||0; t.ref={}; for(const id of ids){ cfgOf(id); if(d.equip[id]&&d.equip[id].r.length) t.ref[id]=d.equip[id].r.slice(); }
-    t.from=d.type===24&&Math.floor(d.seq/100)===c.deck?`${c.short} preset ${d.seq%100}`:`preset ${d.type}-${d.seq}`;
+    t.from=presetMatch(d,c)?presetName(d,c):`preset ${d.type}-${d.seq}`;
     delete R[S.cur]; save(); renderTeam(); renderContent();
     $("tbPresetBox").open=false;
   }
@@ -244,8 +285,8 @@ const TeamBuilder = (() => {
     if(act==="up"&&i>0){ [t.units[i-1],t.units[i]]=[t.units[i],t.units[i-1]]; }
     else if(act==="down"&&i<t.units.length-1){ [t.units[i+1],t.units[i]]=[t.units[i],t.units[i+1]]; }
     else if(act==="leader"){ t.leader=uid; delete R[S.cur]; }
-    else if(act==="del"){ t.units.splice(i,1); delete st.builds[uid]; delete t.ref[uid]; if(R[S.cur]) delete R[S.cur][uid]; }
-    else if(act==="lock"){ if(st.builds[uid]) delete st.builds[uid]; else { const r=(R[S.cur]||{})[uid]; if(r&&r.b) lockBuild(uid,r.b); } }
+    else if(act==="del"){ t.units.splice(i,1); delete st.builds[uid]; delete t.ref[uid]; if(R[S.cur]) R[S.cur].vars.forEach(v=>delete v[uid]); }
+    else if(act==="lock"){ if(st.builds[uid]) delete st.builds[uid]; else { const r=curRes()[uid]; if(r&&r.b) lockBuild(uid,r.b); } }
     save(); renderTeam(); renderContent();
   }
   function onCfg(e){
@@ -271,48 +312,69 @@ const TeamBuilder = (() => {
       runeBlocked:id=>takenR.has(id)||mine.has(id)||(o.mainLocks&&!!LOCKS[id]&&+LOCKS[id]!==u.id),
       artBlocked:id=>takenA.has(id)||mineA.has(id)||(o.mainLocks&&!!ALOCKS[id]&&+ALOCKS[id]!==u.id)};
   }
+  const overlap = (a,b) => { const m=new Set(b); let n=0; for(const x of a) if(m.has(x)) n++; return n; };
+  const sameBuild = (x,y) => x&&y&&x.b&&y.b ? overlap(x.b.ids,y.b.ids)===x.b.ids.length&&x.b.ids.length===y.b.ids.length : !(x&&x.b)&&!(y&&y.b);
+  // Up to VARS team variants. Variant 1 is the plain sequential run. In variants 2 and 3 every monster takes the best build that differs
+  // in at least 2 runes from its build in each earlier variant (or the least similar one if none does); the rest follows from what is left.
   async function runTeam(){
     if(running) return; const list=units(); if(!list.length) return;
-    running=true; cancelled=false; const cid=S.cur, st=cstate(cid), res=R[cid]={}, takenR=new Set(), takenA=new Set();
+    running=true; cancelled=false; const cid=S.cur, st=cstate(cid), RR=R[cid]={vars:[], sel:0};
     $("tbRun").disabled=true; $("tbStop").disabled=false; const status=$("tbStatus"), prog=$("tbProg"); prog.style.width="0";
     const t0=performance.now();
-    // locked monsters keep their build; their runes are already blocked for the others
-    for(const u of list){ const b=st.builds[u.id]; if(b){ res[u.id]={b, st:"kept"}; } }
-    const todo=list.filter(u=>!st.builds[u.id]);
-    let k=0;
-    for(const u of list){
-      if(cancelled) break;
-      if(st.builds[u.id]) continue;
-      const step=k++;
-      const opt=optionsFor(u,takenR,takenA), vars=setVariants(cfgOf(u.id));
-      let best=null, bestProven=true, allEmpty=true;
-      for(let vi=0; vi<vars.length && !cancelled; vi++){
-        const {msg, cands}=buildJob(u, {...opt, sets:vars[vi]}, GENERIC_DMG);
-        const label=`Monster ${step+1} of ${todo.length} · ${u.name}${vars.length>1?` · ${vars[vi].map(setName).join(" + ")||"any sets"} (${vi+1}/${vars.length})`:""}`;
-        status.textContent=label+" …";
-        if(cands.some(c=>c.length===0)) continue;
-        job=runJob(msg,{onProgress:(p,v)=>{ prog.style.width=((step+(vi+p)/vars.length)/todo.length*100)+"%"; status.textContent=`${label} · ${fmt(v)} builds checked`; }});
-        const out=await job.promise; job=null;
-        if(out.cancelled) break;
-        if(!out.empty) allEmpty=false;
-        const b=out.top[0]; if(b&&(!best||b.sc>best.sc)){ best=b; bestProven=out.proven; }
+    const todo=list.filter(u=>!st.builds[u.id]), nV=todo.length?VARS:1;
+    for(let vi=0; vi<nV && !cancelled; vi++){
+      const res={}, takenR=new Set(), takenA=new Set(); let done=true;
+      // locked monsters keep their build in every variant; their runes are already blocked for the others
+      for(const u of list){ const b=st.builds[u.id]; if(b) res[u.id]={b, st:"kept"}; }
+      RR.vars.push(res);
+      let k=0;
+      for(const u of list){
+        if(cancelled){ done=false; break; }
+        if(st.builds[u.id]) continue;
+        const step=k++;
+        const opt=optionsFor(u,takenR,takenA), sv=setVariants(cfgOf(u.id)); if(vi) opt.topK=30;
+        const pool=[]; let proven=true, allEmpty=true;
+        for(let si=0; si<sv.length && !cancelled; si++){
+          const {msg, cands}=buildJob(u, {...opt, sets:sv[si]}, GENERIC_DMG);
+          const label=`${nV>1?`Variant ${vi+1} of ${nV} · `:""}Monster ${step+1} of ${todo.length} · ${u.name}${sv.length>1?` · ${sv[si].map(setName).join(" + ")||"any sets"} (${si+1}/${sv.length})`:""}`;
+          status.textContent=label+" …";
+          if(cands.some(c=>c.length===0)) continue;
+          job=runJob(msg,{onProgress:(p,v)=>{ prog.style.width=((vi*todo.length+step+(si+p)/sv.length)/(nV*todo.length)*100)+"%"; status.textContent=`${label} · ${fmt(v)} builds checked`; }});
+          const out=await job.promise; job=null;
+          if(out.cancelled) break;
+          if(!out.empty) allEmpty=false;
+          if(!out.proven) proven=false;
+          pool.push(...out.top);
+        }
+        if(cancelled){ done=false; break; }
+        pool.sort((x,y)=>y.sc-x.sc);
+        const prev=RR.vars.slice(0,vi).map(r=>r[u.id]&&r[u.id].b).filter(Boolean), sim=x=>prev.length?Math.max(...prev.map(p=>overlap(x.ids,p.ids))):0;
+        let b=pool.find(x=>sim(x)<=4) || pool.slice().sort((x,y)=>sim(x)-sim(y)||y.sc-x.sc)[0] || null;
+        if(b){ b.bonus=opt.bonus.slice(); res[u.id]={b, st:"new", proven}; b.ids.forEach(id=>takenR.add(id)); (b.arts||[]).forEach(id=>id>0&&takenA.add(id)); }
+        else res[u.id]={st:allEmpty?"empty":"none"};
+        if(S.cur===cid&&vi===0) renderTeam();
       }
-      if(cancelled) break;
-      const b=best;
-      if(b){ b.bonus=opt.bonus.slice(); res[u.id]={b, st:"new", proven:bestProven}; b.ids.forEach(id=>takenR.add(id)); (b.arts||[]).forEach(id=>id>0&&takenA.add(id)); }
-      else res[u.id]={st:allEmpty?"empty":"none"};
+      // an unfinished extra variant, or one that is the same team as an earlier one, is dropped
+      if(vi>0 && (!done || RR.vars.slice(0,vi).some(r=>list.every(u=>sameBuild(r[u.id],res[u.id]))))) RR.vars.pop();
       if(S.cur===cid) renderTeam();
     }
     running=false; $("tbStop").disabled=true; prog.style.width=cancelled?prog.style.width:"100%";
-    const secs=((performance.now()-t0)/1000).toFixed(1), ok=list.filter(u=>res[u.id]&&res[u.id].b).length;
-    status.textContent = cancelled ? "Cancelled." : !todo.length ? "Every monster in this team is locked. Unlock one to optimize it again." : `${ok} of ${list.length} monsters have a build (${secs}s). Lock the builds you like: their runes stay reserved for this ${content().short} team only.`;
+    const secs=((performance.now()-t0)/1000).toFixed(1), r0=RR.vars[0]||{}, ok=list.filter(u=>r0[u.id]&&r0[u.id].b).length, nv=RR.vars.length;
+    status.textContent = cancelled ? (nv>1?`Cancelled. ${nv} variants are ready.`:"Cancelled.") : !todo.length ? "Every monster in this team is locked. Unlock one to optimize it again." : `${ok} of ${list.length} monsters have a build${nv>1?`, ${nv} team variants`:""} (${secs}s). Lock the builds you like: their runes stay reserved for this ${content().short} team only.`;
     if(S.cur===cid) renderTeam(); renderContent();
   }
   function stop(){ cancelled=true; if(job) job.cancel(); }
 
   /* ---------- wiring ---------- */
   function wire(){
-    $("tbContent").addEventListener("click",e=>{ const b=e.target.closest("[data-c]"); if(!b||running) return; S.cur=b.dataset.c; save(); adding=false; render(); });
+    $("tbContent").addEventListener("click",e=>{
+      const g=e.target.closest("[data-g]"); if(g){ menuOpen=menuOpen===g.dataset.g?"":g.dataset.g; renderContent(); return; }
+      const b=e.target.closest("[data-c]"); if(!b) return; menuOpen="";
+      if(running){ renderContent(); return; }
+      S.cur=b.dataset.c; save(); adding=false; render(); });
+    document.addEventListener("click",e=>{ if(menuOpen&&!e.target.closest(".tbgrp")){ menuOpen=""; renderContent(); } });
+    document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&menuOpen){ menuOpen=""; renderContent(); } });
+    $("tbVars").addEventListener("click",e=>{ const b=e.target.closest("[data-var]"), r=R[S.cur]; if(!b||!r) return; r.sel=+b.dataset.var; renderTeam(); });
     $("tbSlots").addEventListener("click",onSlotClick);
     $("tbSlots").addEventListener("change",onCfg);
     $("tbSlots").addEventListener("input",e=>{ if(e.target.type==="number") onCfg(e); });
@@ -330,7 +392,7 @@ const TeamBuilder = (() => {
     $("tbPresets").addEventListener("click",e=>{ const b=e.target.closest("[data-deck]"); if(b&&!running) importDeck(b.dataset.deck); });
     $("tbRun").addEventListener("click",runTeam);
     $("tbStop").addEventListener("click",stop);
-    $("tbLockAll").addEventListener("click",()=>{ const r=R[S.cur]||{}; for(const u of units()){ const x=r[u.id]; if(x&&x.b&&!cstate(S.cur).builds[u.id]) lockBuild(u.id,x.b); } save(); renderTeam(); renderContent(); });
+    $("tbLockAll").addEventListener("click",()=>{ const r=curRes(); for(const u of units()){ const x=r[u.id]; if(x&&x.b&&!cstate(S.cur).builds[u.id]) lockBuild(u.id,x.b); } save(); renderTeam(); renderContent(); });
     $("tbUnlockAll").addEventListener("click",()=>{ const st=cstate(S.cur); for(const id of team().units) delete st.builds[id]; save(); renderTeam(); renderContent(); });
     $("tbClear").addEventListener("click",()=>{ if(running) return; const t=team(), st=cstate(S.cur); for(const id of t.units) delete st.builds[id]; t.units=[]; t.ref={}; t.from=""; delete R[S.cur]; save(); render(); });
     const opt=(id,k,f)=>$(id).addEventListener("change",e=>{ cstate(S.cur).opts[k]=f(e.target); save(); renderOpts(); });
