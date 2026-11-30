@@ -666,6 +666,139 @@
      "cdr": 0
     }
    ]
+  },
+  {
+   "id": "sr",
+   "name": "Spiritual Realm",
+   "element": "Wind",
+   "enemies": [
+    {
+     "wave": 1,
+     "name": "Pure Spirit Guard",
+     "boss": false,
+     "lvl": 72,
+     "hp": 26040,
+     "atk": 1523,
+     "def": 857,
+     "spd": 108,
+     "res": 50,
+     "acc": 15,
+     "cr": 30,
+     "cdr": 0
+    },
+    {
+     "wave": 1,
+     "name": "Wind Golem",
+     "boss": false,
+     "lvl": 72,
+     "hp": 28860,
+     "atk": 2793,
+     "def": 1590,
+     "spd": 119,
+     "res": 50,
+     "acc": 15,
+     "cr": 15,
+     "cdr": 0
+    },
+    {
+     "wave": 2,
+     "name": "Wind Golem",
+     "boss": false,
+     "lvl": 75,
+     "hp": 34500,
+     "atk": 3627,
+     "def": 1912,
+     "spd": 169,
+     "res": 50,
+     "acc": 25,
+     "cr": 15,
+     "cdr": 0
+    },
+    {
+     "wave": 2,
+     "name": "Moria",
+     "boss": true,
+     "lvl": 75,
+     "hp": 103740,
+     "atk": 5775,
+     "def": 2549,
+     "spd": 164,
+     "res": 50,
+     "acc": 25,
+     "cr": 15,
+     "cdr": 0
+    },
+    {
+     "wave": 3,
+     "name": "Pure Spirit Guard",
+     "boss": false,
+     "lvl": 75,
+     "hp": 26100,
+     "atk": 1523,
+     "def": 864,
+     "spd": 108,
+     "res": 50,
+     "acc": 15,
+     "cr": 30,
+     "cdr": 0
+    },
+    {
+     "wave": 3,
+     "name": "Wind Golem",
+     "boss": false,
+     "lvl": 75,
+     "hp": 28815,
+     "atk": 2799,
+     "def": 1599,
+     "spd": 119,
+     "res": 50,
+     "acc": 15,
+     "cr": 15,
+     "cdr": 0
+    },
+    {
+     "wave": 4,
+     "name": "Wind Abyssal Ancient Spirit",
+     "boss": true,
+     "lvl": 75,
+     "hp": 228855,
+     "atk": 5219,
+     "def": 1980,
+     "spd": 150,
+     "res": 15,
+     "acc": 30,
+     "cr": 35,
+     "cdr": 0
+    },
+    {
+     "wave": 4,
+     "name": "Pure Spirit Tower (fast)",
+     "boss": false,
+     "lvl": 75,
+     "hp": 292050,
+     "atk": 2048,
+     "def": 1700,
+     "spd": 177,
+     "res": 15,
+     "acc": 30,
+     "cr": 5,
+     "cdr": 0
+    },
+    {
+     "wave": 4,
+     "name": "Pure Spirit Tower (slow)",
+     "boss": false,
+     "lvl": 75,
+     "hp": 292050,
+     "atk": 2048,
+     "def": 1700,
+     "spd": 98,
+     "res": 15,
+     "acc": 30,
+     "cr": 5,
+     "cdr": 0
+    }
+   ]
   }
  ]
 }
