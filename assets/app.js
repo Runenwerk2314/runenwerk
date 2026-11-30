@@ -991,7 +991,7 @@ const drop=document.getElementById("drop");
 ["dragleave","drop"].forEach(t=>document.addEventListener(t,e=>{e.preventDefault(); if(t==="drop"||e.target===document.documentElement) drop.classList.remove("over");}));
 document.addEventListener("drop",e=>{ const f=e.dataTransfer&&e.dataTransfer.files[0]; if(f) loadFile(f); });
 document.getElementById("demoBtn").addEventListener("click",()=>setData(makeDemo(),false));
-const forgetData=()=>{ try{localStorage.removeItem("runenwerk.data"); localStorage.removeItem("runenwerk.nicks");}catch(e){} document.getElementById("fileIn").value=""; setData(makeDemo(),false); };
+const forgetData=()=>{ try{localStorage.removeItem("runenwerk.data"); localStorage.removeItem("runenwerk.nicks"); localStorage.removeItem("runenwerk.avatar");}catch(e){} document.getElementById("fileIn").value=""; setData(makeDemo(),false); };
 document.getElementById("forgetBtn").addEventListener("click",forgetData);
 document.getElementById("forgetTop").addEventListener("click",forgetData);
 
