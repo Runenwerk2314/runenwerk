@@ -70,6 +70,21 @@ const Overview = (() => {
     return {score:top.length?top.reduce((x,y)=>x+y,0)/30:0, n:L.length, best:L[0]||0, at:L.filter(v=>v>=line).length, last:top.length===30?top[29]:0};
   }
 
+  /* ---------- own profile picture: the export only names the representative monster, so a picture can be picked here.
+     It is shrunk to 128 px and kept in this browser's local storage only (never uploaded). ---------- */
+  const LS_AVA = "runenwerk.avatar";
+  const loadAva = () => { try{ const v=localStorage.getItem(LS_AVA); return v&&v.startsWith("data:image/")?v:null; }catch(e){ return null; } };
+  function pickAva(){
+    const inp=document.createElement("input"); inp.type="file"; inp.accept="image/*";
+    inp.addEventListener("change",()=>{ const f=inp.files&&inp.files[0]; if(!f) return;
+      const url=URL.createObjectURL(f), img=new Image();
+      img.onload=()=>{ const S=128, c=document.createElement("canvas"); c.width=c.height=S; const k=Math.min(img.width,img.height);
+        c.getContext("2d").drawImage(img,(img.width-k)/2,(img.height-k)/2,k,k,0,0,S,S); URL.revokeObjectURL(url);
+        try{ localStorage.setItem(LS_AVA, c.toDataURL("image/jpeg",0.85)); }catch(e){} render(); };
+      img.onerror=()=>URL.revokeObjectURL(url); img.src=url; });
+    inp.click();
+  }
+
   /* ---------- helpers ---------- */
   const num = v => v==null ? "–" : fmt(v);
   const wr = (w,l) => (w+l) ? (w/(w+l)*100).toFixed(1)+"%" : "–";
@@ -86,11 +101,11 @@ const Overview = (() => {
     const w=DB.wizard, g=P&&P.guild, R=DB.runes, A=DB.arts||[];
     const R12=R.filter(r=>r.level>=12), top100=[...R12].sort((a,b)=>b.eff-a.eff).slice(0,100), avgTop=top100.length?top100.reduce((s,r)=>s+r.eff,0)/top100.length:0;
     const aTop=A.map(artEff).sort((a,b)=>b-a).slice(0,100), aAvg=aTop.length?aTop.reduce((x,y)=>x+y,0)/aTop.length:0;
-    const rt=P&&P.rta, rep=P&&P.rep;
+    const rt=P&&P.rta, rep=P&&P.rep, own=DB.demo?null:loadAva();
     const at=P&&P.at ? new Date(P.at*1000).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"}) : "";
     return `<div class="ocard oprof">
-      <div class="oid"><span class="oava">${rep?iconImg(rep,64):`<span class="mph">${esc((w.name||"?")[0])}</span>`}</span>
-        <div><div class="oname">${esc(w.name)}</div><div class="note">Level ${esc(w.level)}${g&&g.name?" · "+esc(g.name):""}${at?" · export "+esc(at):""}</div></div></div>
+      <div class="oid"><button type="button" class="oava" data-ava="pick" title="${own?"Your own picture (only in this browser) · click to change":"Your representative monster from the game · click to use your own picture"}">${own?`<img src="${esc(own)}" alt="" width="64" height="64">`:rep?iconImg(rep,64):`<span class="mph">${esc((w.name||"?")[0])}</span>`}</button>
+        <div><div class="oname">${esc(w.name)}</div><div class="note">Level ${esc(w.level)}${g&&g.name?" · "+esc(g.name):""}${at?" · export "+esc(at):""}</div>${own?`<button type="button" class="linkbtn" data-ava="reset">Use representative monster</button>`:""}</div></div>
       <div class="otiles">
         <button type="button" class="otile" data-go="runes"><span class="lbl">Runes · best 100</span><span class="big">${pct(avgTop)}%</span><span class="note">${fmt(R.length)} runes · avg efficiency of your best 100 (+12)</span></button>
         <button type="button" class="otile" data-go="artifacts"><span class="lbl">Artifacts · best 100</span><span class="big">${A.length?pct(aAvg)+"%":"–"}</span><span class="note">${fmt(A.length)} artifacts · avg efficiency of your best 100</span></button>
@@ -224,8 +239,9 @@ const Overview = (() => {
   }
   document.addEventListener("click", e=>{
     const root=$("ovRoot"); if(!root||!root.contains(e.target)) return;
-    const t=e.target.closest("[data-verdict],[data-averdict],[data-set],[data-go],[data-el],[data-keep]"); if(!t) return;
-    if(t.dataset.verdict) openRunes(t.dataset.verdict);
+    const t=e.target.closest("[data-verdict],[data-averdict],[data-set],[data-go],[data-el],[data-keep],[data-ava]"); if(!t) return;
+    if(t.dataset.ava){ if(DB.demo) return; if(t.dataset.ava==="pick") pickAva(); else { try{ localStorage.removeItem(LS_AVA); }catch(e){} render(); } }
+    else if(t.dataset.verdict) openRunes(t.dataset.verdict);
     else if(t.dataset.averdict) openArts(t.dataset.averdict);
     else if(t.dataset.set) openRunes("", +t.dataset.set);
     else if(t.dataset.go) t.dataset.go==="runes"?openRunes(""):t.dataset.go==="artifacts"?openArts(""):showTab(t.dataset.go);
