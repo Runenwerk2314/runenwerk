@@ -20,6 +20,7 @@
       <button role="tab" data-tab="monsters" aria-selected="false">Monsters</button>
       <button role="tab" data-tab="bestiary" aria-selected="false">Bestiary</button>
       <button role="tab" data-tab="optimizer" aria-selected="false">Optimizer</button>
+      <button role="tab" data-tab="team" aria-selected="false">Team Building</button>
     </nav>
     <div class="acct"><span id="acctName">–</span><span id="acctPill" class="pill">–</span>
       <button class="btn" id="forgetTop" type="button" title="Remove your imported data from this browser" hidden>Clear data</button>
@@ -204,6 +205,45 @@
     </div>
   </section>
 
+  <!-- TEAM BUILDING -->
+  <section class="view" id="v-team" hidden>
+    <div><h2>Team Building</h2><p class="lede">Rune a whole team at once. Pick up to 5 monsters in priority order, set a goal and rough min / max stats for each, then optimize: monster 1 gets the best runes first, the next one gets the best of what is left. A rune is used only once per team, but runes locked for one team stay free for your other teams, like the in-game presets. The Optimizer tab and its locks are not changed.</p></div>
+    <div class="panel tbtop">
+      <div class="chips tbcontent" id="tbContent" role="group" aria-label="Content"></div>
+      <div id="tbBoss"></div>
+    </div>
+    <div class="tbhead" id="tbHead"></div>
+    <div id="tbSlots" style="display:grid;gap:12px"></div>
+    <div class="panel tbadd">
+      <div class="tbaddrow">
+        <div class="msearch" id="tbAddBox">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="tbSearch" type="search" autocomplete="off" placeholder="Add a monster: search by name, family or element" aria-label="Add a monster to the team">
+        </div>
+        <details class="tbpbox" id="tbPresetBox"><summary class="btn">Import from preset</summary><div id="tbPresets" class="tbpresets"></div></details>
+        <button type="button" class="btn" id="tbClear">Clear team</button>
+      </div>
+      <div class="mcards" id="tbPick" hidden></div>
+    </div>
+    <div class="panel tbrun">
+      <div class="tbopts">
+        <label class="check"><input type="checkbox" id="tbOnly12"> only runes +12 and up</label>
+        <label class="check" title="Runes and artifacts locked in the Optimizer tab for another monster are not used"><input type="checkbox" id="tbMainLocks"> respect Optimizer locks</label>
+        <label class="check" title="Picks the best element and archetype artifact and relic too; artifacts are locked per team like runes"><input type="checkbox" id="tbArtOpt"> optimize artifacts &amp; relic</label>
+        <div class="field"><label for="tbDepth">Search depth</label><select id="tbDepth"></select></div>
+      </div>
+      <p class="note" id="tbLockNote"></p>
+      <div class="tbbtns">
+        <button class="btn primary" id="tbRun" type="button">Optimize team</button>
+        <button class="btn" id="tbStop" type="button" disabled>Cancel</button>
+        <button class="btn" id="tbLockAll" type="button">Lock all new builds</button>
+        <button class="btn" id="tbUnlockAll" type="button">Unlock team</button>
+      </div>
+      <div class="progress"><div id="tbProg"></div></div>
+      <span class="note" id="tbStatus">Add monsters, then start the search.</span>
+    </div>
+  </section>
+
   <footer class="foot" style="margin-top:40px">
     <span id="dataSource">Monster names: SW Exporter mapping and SWARFARM.</span>
     <span>Rune values and efficiency formula follow the SW Exporter community standard. Data and images from <a href="https://swarfarm.com">SWARFARM</a>.</span>
@@ -220,5 +260,6 @@
 <script src="assets/app.js?v=dev"></script>
 <script src="assets/bestiary.js?v=dev"></script>
 <script src="assets/overview.js?v=dev"></script>
+<script src="assets/teams.js?v=dev"></script>
 </body>
 </html>

@@ -78,8 +78,12 @@ function sanitize(raw){
   for(const r of (raw.relics||[])) addRelic(r);
   // grindstones only (craft_type 2 normal, 4 immemorial = any set, 6 ancient); craft_type_id = set·10000 + stat·100 + rank
   const grinds=(raw.rune_craft_item_list||[]).filter(c=>[2,4,6].includes(c.craft_type)).map(c=>({set:Math.floor(c.craft_type_id/10000), stat:Math.floor(c.craft_type_id/100)%100, rank:c.craft_type_id%100, ancient:c.craft_type===6, n:c.amount||1}));
+  // saved team presets (deck_list): type, slot, monsters and each monster's rune / artifact loadout in that preset
+  const unitIds=new Set(units.map(u=>u.id)), idList=a=>(Array.isArray(a)?a:[]).filter(x=>typeof x==="number"&&x>0);
+  const decks=(Array.isArray(raw.deck_list)?raw.deck_list:[]).map(d=>({type:+d.deck_type||0, seq:+d.deck_seq||0, units:idList(d.unit_id_list).filter(id=>unitIds.has(id)),
+    equip:Object.fromEntries((Array.isArray(d.equip)?d.equip:[]).filter(e=>e&&unitIds.has(e.unit_id)).map(e=>[e.unit_id,{r:idList(e.rune_id_list), a:idList(e.artifact_id_list)}]))})).filter(d=>d.units.length);
   const w = raw.wizard_info||{};
-  return {wizard:{name:w.wizard_name||"Unknown", level:w.wizard_level||0}, profile:profileOf(raw), units, runes, arts, relics, grinds, demo:false};
+  return {wizard:{name:w.wizard_name||"Unknown", level:w.wizard_level||0}, profile:profileOf(raw), units, runes, arts, relics, grinds, decks, demo:false};
 }
 // overview header: only counters and records (no IDs, tokens, chat texts or member lists)
 function profileOf(raw){
@@ -253,7 +257,7 @@ function histogram(values, lo, hi, step, label){
 }
 
 /* ---------- views ---------- */
-function renderAll(){ renderOverview(); fillRuneFilters(); renderRunes(true); fillArtFilters(); renderArts(true); renderMonsters(); fillOptimizer(); renderSavedStrip(); updLockNote(); if(window.Bestiary) Bestiary.refreshOwned(); }
+function renderAll(){ renderOverview(); fillRuneFilters(); renderRunes(true); fillArtFilters(); renderArts(true); renderMonsters(); fillOptimizer(); renderSavedStrip(); updLockNote(); if(window.Bestiary) Bestiary.refreshOwned(); if(window.TeamBuilder) TeamBuilder.refresh(); }
 
 function renderOverview(){ if(window.Overview) Overview.render(); }
 let runeShown=100;
@@ -398,7 +402,8 @@ document.getElementById("moreArts").addEventListener("click",()=>{ artShown+=100
 
 // where runes may come from: the monster's own runes always; "only inventory" / "only storage" (both = either) override "allow other monsters"
 function runeSrcOk(r,u,o){
-  if(!o.useLocked){ const lo=+LOCKS[r.id]||0; if(lo&&lo!==u.id) return false; }
+  if(o.runeBlocked){ if(o.runeBlocked(r.id)) return false; }
+  else if(!o.useLocked){ const lo=+LOCKS[r.id]||0; if(lo&&lo!==u.id) return false; }
   if(r.unit===u.id) return true;
   if(o.invOnly||o.stoOnly) return (o.invOnly&&!r.unit) || (o.stoOnly&&!!r.unit&&!!(unitById.get(r.unit)||{}).storage);
   return o.others||!r.unit;
@@ -600,7 +605,7 @@ function artGroups(u, o, g){
       return eq?[{flat:flatOf(eq.main[0],eq.main[1]), items:[{id:eq.id, ...artParams(eq,g)}]}]:none;
     }
     const cand=(have||[]).filter(a=>a.kind===kind && (kind===1?(a.el===u.el||a.el===98):(a.style===style||a.style===98))
-      && (o.others||!a.unit||a.unit===u.id) && mains.includes(a.main[0]) && (o.useLocked||!ALOCKS[a.id]||+ALOCKS[a.id]===u.id));
+      && (o.others||!a.unit||a.unit===u.id) && mains.includes(a.main[0]) && (o.artBlocked ? !o.artBlocked(a.id) : (o.useLocked||!ALOCKS[a.id]||+ALOCKS[a.id]===u.id)));
     const groups=new Map();
     for(const a of cand){ const k=a.main[0]+":"+a.main[1]; if(!groups.has(k)) groups.set(k,{flat:flatOf(a.main[0],a.main[1]), items:[]}); groups.get(k).items.push({id:a.id, ...artParams(a,g)}); }
     const res=[...groups.values()].map(gr=>({flat:gr.flat, items:paretoArts(gr.items)}));
@@ -707,12 +712,13 @@ function readOptions(){
 }
 
 
-function runOptimizer(ev){
-  ev.preventDefault(); if(!selUnit) return;
-  const o=readOptions(), u=selUnit;
+// candidate runes, artifacts and the worker message for one monster. o.runeBlocked / o.artBlocked (optional) replace the
+// optimizer's own locks; the Team Building tab uses them for its per-content locks.
+function buildJob(u, o0, g){
+  const o={...o0, weights:o0.weights.slice()};
   const base=Array.from(baseVec(u,o.towers,true));   // artifacts come from the artifact groups below
   const norm=[u.base.hp*0.08, u.base.atk*0.08, u.base.def*0.08, 6, 6, 7, 8, 8];
-  const g=selSkill(), art=artGroups(u,o,g);
+  const art=artGroups(u,o,g);
   if(o.goal!=="lin"){
     // candidate pools: rank runes by how much one max roll of each stat raises the goal at the current build
     const v0=statsOf(u,u.runes,o.towers); v0[4]=Math.min(v0[4],80);
@@ -761,43 +767,57 @@ function runOptimizer(ev){
   });
   const setBonus={}, setNeed={};
   for(const [k,v] of Object.entries(SETS)){ if(v[1]>0){ setNeed[k]=v[1]; setBonus[k]=Array.from(setBonusVec(+k,u.base)); } }
+  const msg={base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, maxs:o.maxs, w:o.weights, norm, wEff:o.wEff, topK:o.topK, INT:INTANGIBLE,
+    goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null, art:{E:art.E, A:art.A, R:art.R, addK:ADD_K}, timeLimit:o.timeLimit||(o.depth===0?60000:25000)};
+  return {msg, total, before, art, cands};
+}
+// runs one search on W workers. cb: {onProgress(fraction, visited)}. Returns {promise, cancel}; the promise gives {top, proven, empty, visited}.
+function runJob(msg, cb){
+  const W=Math.max(1,Math.min(8,navigator.hardwareConcurrency||4)), list=[];
+  const visited=new Array(W).fill(0), progress=new Array(W).fill(0), p1=[], results=[]; let p1n=0, doneN=0, proven=true, empty=false, resolveP;
+  const topK=msg.topK, keyOf=b=>b.ids.slice().sort((x,y)=>x-y).join(",");
+  const merge=lists=>{ const m=new Map(); for(const l of lists) for(const b of l){ const k=keyOf(b); if(!m.has(k)||m.get(k).sc<b.sc) m.set(k,b); } return [...m.values()].sort((a,b)=>b.sc-a.sc).slice(0,topK); };
+  const sumV=()=>visited.reduce((a,b)=>a+b,0), upd=()=>{ if(cb&&cb.onProgress) cb.onProgress(progress.reduce((a,b)=>a+b,0)/W, sumV()); };
+  const promise=new Promise(res=>{ resolveP=res; });
+  const cancel=()=>{ for(const x of list) x.terminate(); list.length=0; if(resolveP){ resolveP({top:[], proven:false, empty:false, visited:sumV(), cancelled:true}); resolveP=null; } };
+  for(let i=0;i<W;i++){
+    const wk=new Worker("assets/optimizer.worker.js?v=dev"); list.push(wk);
+    wk.onmessage=(m)=>{ const d=m.data;
+      if(d.type==="floor"){ for(const x of list) if(x!==wk) x.postMessage({type:"floor", v:d.v}); }
+      else if(d.type==="progress"){ progress[i]=d.p; visited[i]=d.visited; upd(); }
+      else if(d.type==="tick"){ visited[i]=d.visited; upd(); }
+      else if(d.type==="p1done"){ visited[i]=d.visited; p1.push(d.top); if(++p1n===W){ const mg=merge(p1); const fl=mg.length>=topK?mg[topK-1].sc:-Infinity; for(const x of list) x.postMessage({type:"phase2", floor:fl}); } }
+      else if(d.type==="done"){ visited[i]=d.visited; results.push(d.top); proven=proven&&d.proven; empty=empty||d.empty;
+        if(++doneN===W){ for(const x of list) x.terminate(); list.length=0; if(resolveP){ resolveP({top:merge(results), proven, empty, visited:sumV()}); resolveP=null; } } }
+    };
+  }
+  list.forEach((wk,i)=>wk.postMessage({...msg, parts:W, part:i}));
+  return {promise, cancel, threads:W};
+}
+let optJob=null;
+function runOptimizer(ev){
+  ev.preventDefault(); if(!selUnit) return;
+  const o=readOptions(), u=selUnit, g=selSkill();
+  const {msg, total, before, art, cands}=buildJob(u,o,g);
   stopWorkers();
-  const W=Math.max(1,Math.min(8,navigator.hardwareConcurrency||4));
   const status=document.getElementById("oStatus"), prog=document.getElementById("oProg");
   document.getElementById("oRun").disabled=true; document.getElementById("oStop").disabled=false;
   const t0=performance.now(); prog.style.width="0";
   const combo=`${bigNum(total)} combinations`, simNote=o.sim15?" · +15 simulated":"";
   const artTxt = o.artOpt ? ` · artifacts: ${art.kept[0]} element × ${art.kept[1]} archetype × ${art.relicN} relics left of ${art.counts[0]} × ${art.counts[1]} × ${art.relicAll} (only the best in some effect stay)` : "";
   document.getElementById("oCombos").textContent = `${combo} · ${cands.map(c=>c.length).join(" / ")} runes per slot${o.dominated&&before>total?` (${bigNum(before)} before removing dominated runes)`:""}${artTxt}`;
-  status.textContent=`Searching with ${W} threads …`;
-  const visited=new Array(W).fill(0), progress=new Array(W).fill(0), p1=[], results=[]; let p1n=0, doneN=0, proven=true, empty=false;
-  const upd=()=>{ const v=visited.reduce((a,b)=>a+b,0); prog.style.width=(progress.reduce((a,b)=>a+b,0)/W*100)+"%"; status.textContent=`Searching with ${W} threads · ${fmt(v)} builds checked`; };
-  const topK=o.topK, gv=o.goal;
-  const keyOf=b=>b.ids.slice().sort((x,y)=>x-y).join(",");
-  const merge=lists=>{ const m=new Map(); for(const l of lists) for(const b of l){ const k=keyOf(b); if(!m.has(k)||m.get(k).sc<b.sc) m.set(k,b); } return [...m.values()].sort((a,b)=>b.sc-a.sc).slice(0,topK); };
-  for(let i=0;i<W;i++){
-    const wk=new Worker("assets/optimizer.worker.js?v=dev"); workers.push(wk);
-    wk.onmessage=(m)=>{ const d=m.data;
-      if(d.type==="floor"){ for(const x of workers) if(x!==wk) x.postMessage({type:"floor", v:d.v}); }
-      else if(d.type==="progress"){ progress[i]=d.p; visited[i]=d.visited; upd(); }
-      else if(d.type==="tick"){ visited[i]=d.visited; upd(); }
-      else if(d.type==="p1done"){ visited[i]=d.visited; p1.push(d.top); if(++p1n===W){ const mg=merge(p1); const fl=mg.length>=topK?mg[topK-1].sc:-Infinity; for(const x of workers) x.postMessage({type:"phase2", floor:fl}); } }
-      else if(d.type==="done"){ visited[i]=d.visited; results.push(d.top); proven=proven&&d.proven; empty=empty||d.empty; if(++doneN===W) finish(); }
-    };
-  }
-  function finish(){
-    const top=merge(results), v=visited.reduce((a,b)=>a+b,0);
+  const job=runJob(msg,{onProgress:(p,v)=>{ prog.style.width=(p*100)+"%"; status.textContent=`Searching with ${job.threads} threads · ${fmt(v)} builds checked`; }});
+  optJob=job; status.textContent=`Searching with ${job.threads} threads …`;
+  const gv=o.goal;
+  job.promise.then(({top, proven, empty, visited:v, cancelled})=>{
+    if(cancelled||optJob!==job) return; optJob=null;
     prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
     const secs=((performance.now()-t0)/1000).toFixed(1);
     status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${proven?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(v)} checked in full, the rest ruled out by math)${simNote}` : (empty?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-    lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; lastRunOpts={useLocked:!!o.useLocked}; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); resShown=50; resultSession=null; resultLockSig=lockSig(selUnit.id); renderResults(top); stopWorkers();
-  }
-  const msg={base, cands, setBonus, setNeed, reqSets:o.sets, noBroken:o.noBroken, mins:o.mins, maxs:o.maxs, w:o.weights, norm, wEff:o.wEff, topK, INT:INTANGIBLE,
-    goal:o.goal, cap:CAP_IDX, dmg:g?{expr:g.expr, hits:g.hits, su:g.su, fixed:g.fixed}:null, art:{E:art.E, A:art.A, R:art.R, addK:ADD_K}, parts:W, timeLimit:o.depth===0?60000:25000};
-  workers.forEach((wk,i)=>wk.postMessage({...msg, part:i}));
+    lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; lastRunOpts={useLocked:!!o.useLocked}; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); resShown=50; resultSession=null; resultLockSig=lockSig(selUnit.id); renderResults(top);
+  });
 }
-let workers=[];
-function stopWorkers(){ for(const x of workers) x.terminate(); workers=[]; }
+function stopWorkers(){ if(optJob){ optJob.cancel(); optJob=null; } }
 function bigNum(x){ if(x<1e4) return fmt(x); const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1e3,"thousand"]]; for(const [d,n] of u) if(x>=d) return (x/d).toFixed(x/d<10?1:0)+" "+n; return fmt(x); }
 let resShown=50, lastRunOpts=null, lastTop=null, lastGoal="lin", lastArtOpt=false, resSort={key:null, dir:0};
 // builds start collapsed (head, stats, damage line); a click opens one, "show all details" opens all
@@ -967,7 +987,7 @@ document.getElementById("resSort").addEventListener("click",e=>{
 });
 
 /* ---------- wiring ---------- */
-const TABS=["overview","runes","artifacts","monsters","bestiary","optimizer"];
+const TABS=["overview","runes","artifacts","monsters","bestiary","optimizer","team"];
 let curTab="overview";
 // mode: none (restoring from history), "replace" (update this history entry), default: a new entry when the tab changes
 function showTab(t, mode){
