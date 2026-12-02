@@ -240,9 +240,11 @@
         <div class="field"><label for="tbDepth">Search depth</label><select id="tbDepth"></select></div>
       </div>
       <p class="note" id="tbLockNote"></p>
+      <div class="tbsuggrow"><p class="note" id="tbSuggNote"></p><label class="btn" for="suggIn" title="Load runenwerk-suggested.json from the SWEX files folder (collected by the Runenwerk plugin). Read only in your browser.">Load suggested data</label><input id="suggIn" type="file" accept=".json,application/json" multiple hidden></div>
       <div class="tbbtns">
         <button class="btn primary" id="tbRun" type="button">Optimize team</button>
         <button class="btn primary" id="tbRunAll" type="button" hidden title="Optimize every team in tab order; no rune is used twice">Optimize all teams</button>
+        <button class="btn" id="tbSuggest" type="button" title="Suggest goal and min / max for every unlocked monster of this team, from skills, job in the team and the runes still free">Suggest limits</button>
         <button class="btn" id="tbStop" type="button" disabled>Cancel</button>
         <button class="btn" id="tbLockAll" type="button">Lock all new builds</button>
         <button class="btn" id="tbUnlockAll" type="button">Unlock team</button>

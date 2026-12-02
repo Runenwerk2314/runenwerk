@@ -1131,9 +1131,44 @@ const Nav = (()=>{
   return {commit, push, openDlg, boot};
 })();
 
+/* ---------- in-game "Suggested" rune data ----------
+   Collected by the Runenwerk SWEX plugin (swex-plugin/RunenwerkSuggested.js) from the game's Suggested tab: per monster the most
+   popular set combos, slot 2/4/6 main stats and substats, counted over all players. Only popularity counts, no account data.
+   Stored in localStorage "runenwerk.sugg": {v:1, u:{[master id]:{at, sets:[[ids],count], mains:[[slot,stat,count]], subs:[[slot,stat,count]]}}}.
+   Accepts the plugin's collected file and single getUnitStatsRuneInfo answers. */
+const Sugg = (() => {
+  let D = lsGet("runenwerk.sugg", null); if(!D||D.v!==1||typeof D.u!=="object") D={v:1, u:{}};
+  const L=(a,k)=>(Array.isArray(a)?a:[]).map(x=>Array.isArray(x)?x:k.map(n=>x[n]));
+  const norm = x => ({at:+x.at||Date.now(), sets:L(x.sets||x.runeset,["set_list","count"]).filter(r=>Array.isArray(r[0])),
+    mains:L(x.mains||x.primary_effect,["slot_id","effect_id","count"]), subs:L(x.subs||x.secondary_effect,["slot_id","effect_id","count"])});
+  const is = raw => !!raw && (raw.runenwerk==="suggested" || raw.command==="getUnitStatsRuneInfo" || (raw.response&&raw.response.command==="getUnitStatsRuneInfo"));
+  // returns how many monsters were added or updated
+  function load(raw){
+    let n=0;
+    if(raw.runenwerk==="suggested"){ for(const [id,x] of Object.entries(raw.units||{})){ const o=D.u[id]; if(!o||!(o.at>x.at)){ D.u[id]=norm(x); n++; } } }
+    else { const r=raw.response||raw, id=+(raw.request&&raw.request.unit_master_id); if(id&&r.runeset){ D.u[id]=norm({...r, at:Date.now()}); n=1; } }
+    lsSet("runenwerk.sugg", D); return n;
+  }
+  const get = master => D.u[master] || null;
+  // shares: set combos among the listed ones, main stats per slot, substats summed over all slots
+  function view(master){
+    const x=get(master); if(!x) return null;
+    const tot=x.sets.reduce((a,r)=>a+r[1],0)||1;
+    const sets=x.sets.slice().sort((a,b)=>b[1]-a[1]).map(([ids,c])=>({ids:ids.map(Number), p:c/tot}));
+    const mains={}; for(const s of [2,4,6]){ const L2=x.mains.filter(r=>+r[0]===s), t=L2.reduce((a,r)=>a+r[2],0)||1; mains[s]=L2.sort((a,b)=>b[2]-a[2]).map(r=>({t:+r[1], p:r[2]/t})); }
+    const sm=new Map(); for(const [,t,c] of x.subs) sm.set(+t,(sm.get(+t)||0)+c); const st=[...sm.values()].reduce((a,b)=>a+b,0)||1;
+    const subs=[...sm.entries()].sort((a,b)=>b[1]-a[1]).map(([t,c])=>({t, p:c/st}));
+    return {sets, mains, subs, at:x.at};
+  }
+  return {is, load, get, view, count:()=>Object.keys(D.u).length};
+})();
+window.Sugg = Sugg;
+
 async function loadFile(file){
   try{
     const txt=await file.text(); const raw=JSON.parse(txt);
+    if(Sugg.is(raw)){ const n=Sugg.load(raw); const p=document.getElementById("acctPill"); if(p) p.title=`In-game suggestions for ${Sugg.count()} monsters`;
+      if(window.TeamBuilder) TeamBuilder.suggLoaded(n); return; }
     setData(sanitize(raw), true); showTab("overview");
   }catch(err){
     const p=document.getElementById("acctPill"); p.textContent="File not readable"; p.className="pill";
@@ -1144,7 +1179,7 @@ document.getElementById("fileIn").addEventListener("change",e=>{ if(e.target.fil
 const drop=document.getElementById("drop");
 ["dragenter","dragover"].forEach(t=>document.addEventListener(t,e=>{e.preventDefault(); drop.classList.add("over");}));
 ["dragleave","drop"].forEach(t=>document.addEventListener(t,e=>{e.preventDefault(); if(t==="drop"||e.target===document.documentElement) drop.classList.remove("over");}));
-document.addEventListener("drop",e=>{ const f=e.dataTransfer&&e.dataTransfer.files[0]; if(f) loadFile(f); });
+document.addEventListener("drop",e=>{ for(const f of (e.dataTransfer&&e.dataTransfer.files)||[]) loadFile(f); });
 document.getElementById("demoBtn").addEventListener("click",()=>setData(makeDemo(),false));
 const forgetData=()=>{ if(!sure("Remove your account data from this browser? Locks, saved builds and teams stay, but you need to load your JSON again.")) return; try{localStorage.removeItem("runenwerk.data"); localStorage.removeItem("runenwerk.nicks"); localStorage.removeItem("runenwerk.avatar");}catch(e){} document.getElementById("fileIn").value=""; setData(makeDemo(),false); };
 document.getElementById("forgetBtn").addEventListener("click",forgetData);
