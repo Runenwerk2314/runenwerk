@@ -42,6 +42,10 @@ const TeamBuilder = (() => {
   const MAINS = {2:[2,4,6,8,1,3,5], 4:[2,4,6,9,10,1,3,5], 6:[2,4,6,11,12,1,3,5]};
   let S = lsGet("runenwerk.teams", null);
   if(!S || S.v!==1 || typeof S.c!=="object") S = {v:1, cur:"gk", c:{}};
+  // saved teams (like saved builds in the Optimizer): snapshots {id, cid, name, units, leader, cfg, ref, builds, at}, shown above the editor.
+  // Opening one loads it into the editor of its content; "Save" updates it, "Save as new" keeps both. Runes stay shared between teams.
+  if(!Array.isArray(S.saved)) S.saved = [];
+  const clone = x => JSON.parse(JSON.stringify(x));
   let DUN = null;              // data/dungeons.json
   const R = {};                // results of the last run per content: {vars:[{[unit]: {b, st:"new"|"kept"|"none"|"empty", proven}}], sel}
   const curRes = () => { const r=R[S.cur]; return r ? (r.vars[r.sel]||r.vars[0]||{}) : {}; };
@@ -62,10 +66,11 @@ const TeamBuilder = (() => {
   const cfgOf = uid => { const t=team(); const c=t.cfg[uid] || (t.cfg[uid]={});
     if(!ROLES[c.role]) c.role="avg"; if(!Array.isArray(c.sets)) c.sets=[0,0,0]; while(c.sets.length<3) c.sets.push(0); if(!Array.isArray(c.altA)) c.altA=[]; if(!c.mains) c.mains={2:0,4:0,6:0};
     if(!Array.isArray(c.mins)) c.mins=new Array(8).fill(null); if(!Array.isArray(c.maxs)) c.maxs=new Array(8).fill(null); return c; };
-  // rune id -> other contents that locked it (shown on rune cards)
+  // rune id -> other teams that use it (shown on rune cards): saved teams, and unsaved locked teams of other contents
   function lockedElsewhere(rid, artifact){
-    const out=[]; for(const c of CONTENTS){ if(c.id===S.cur) continue; const st=S.c[c.id]; if(!st||!st.builds) continue;
-      for(const b of Object.values(st.builds)) if((artifact?(b.arts||[]):b.ids).includes(rid)){ out.push(c.short); break; } }
+    const out=[], has=bs=>Object.values(bs||{}).some(b=>(artifact?(b.arts||[]):b.ids).includes(rid)), mine=team().savedId;
+    for(const t of S.saved) if(t.id!==mine && has(t.builds)) out.push(t.name);
+    for(const c of CONTENTS){ if(c.id===S.cur) continue; const st=S.c[c.id]; if(!st||!st.builds||(st.teams&&st.teams[0]&&st.teams[0].savedId)) continue; if(has(st.builds)) out.push(c.short); }
     return out;
   }
   // fastest enemy and highest RES in the whole dungeon (all waves): the team should outspeed and out-ACC all of them
@@ -93,7 +98,40 @@ const TeamBuilder = (() => {
   /* ---------- rendering ---------- */
   function render(){
     if(!$("v-team")) return;
-    renderContent(); renderBoss(); renderTeam(); renderOpts();
+    renderSaved(); renderContent(); renderBoss(); renderTeam(); renderOpts();
+  }
+  function renderSaved(){
+    const el=$("tbSaved"); if(!el) return; const L=S.saved.filter(t=>CONTENTS.some(c=>c.id===t.cid)), cur=team().savedId;
+    el.hidden=!L.length;
+    el.innerHTML = L.length ? `<span class="lbl">Saved teams</span><div class="tbsvlist">${L.map(t=>{ const c=CONTENTS.find(x=>x.id===t.cid);
+      return `<span class="savedwrap"><button type="button" class="tbsv${t.id===cur&&t.cid===S.cur?" on":""}" data-open="${t.id}" title="Open ${esc(t.name)} (${esc(c.name)})"><span class="tbsvtxt"><strong>${esc(t.name)}</strong><span class="note">${esc(c.short)}</span></span><span class="tbppics">${t.units.map(id=>{ const u=unitById.get(id); return u?`<span title="${esc(u.name)}">${tinyPortrait(u)}</span>`:""; }).join("")}</span></button><button type="button" class="savedx" data-delsv="${t.id}" title="Delete the saved team ${esc(t.name)}" aria-label="Delete saved team: ${esc(t.name)}">×</button></span>`; }).join("")}</div>` : "";
+  }
+  // builds of the team as it stands: locked builds first, else the result of the shown variant
+  function teamBuilds(){ const st=cstate(S.cur), r=curRes(), out={};
+    for(const id of team().units){ const b=st.builds[id] || (r[id]&&r[id].b); if(b) out[id]=packBuild(b); } return out; }
+  const packBuild = b => ({ids:b.ids.slice(), arts:(b.arts||[]).slice(), relic:b.relic||0, v:Array.from(b.v), sets:b.sets.slice(), dm:b.dm||0, red:b.red||0, bonus:(b.bonus||new Array(8).fill(0)).slice(), at:b.at||Date.now()});
+  function saveTeam(asNew){
+    const t=team(), c=content(); if(!t.units.length) return;
+    const name=(t.name||"").trim() || `${c.short} team ${S.saved.filter(x=>x.cid===c.id).length+1}`;
+    let s=!asNew&&S.saved.find(x=>x.id===t.savedId);
+    if(!s){ s={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), cid:c.id}; S.saved.push(s); }
+    Object.assign(s, {name, units:t.units.slice(), leader:t.leader||0, cfg:clone(t.cfg), ref:clone(t.ref), builds:teamBuilds(), at:Date.now()});
+    // the saved team's builds become this team's locks, so what you see is what was saved
+    const st=cstate(S.cur); st.builds=clone(s.builds); delete R[S.cur];
+    t.savedId=s.id; t.name=name; save(); render();
+    $("tbStatus").textContent=`Saved as “${name}”. Start a new team with “New team”; the saved team stays at the top.`;
+  }
+  function openSaved(id){
+    const s=S.saved.find(x=>x.id===id); if(!s||running) return;
+    S.cur=s.cid; const st=cstate(s.cid);
+    st.teams[0]={units:s.units.slice(), cfg:clone(s.cfg), ref:clone(s.ref||{}), from:"", leader:s.leader, name:s.name, savedId:s.id};
+    st.builds=clone(s.builds); delete R[s.cid]; adding=false; save(); render();
+    $("tbStatus").textContent=`Opened “${s.name}”. Change it and press Save to update it, or Save as new.`;
+  }
+  function deleteSaved(id){
+    S.saved=S.saved.filter(x=>x.id!==id);
+    for(const c of Object.values(S.c)) for(const t of (c.teams||[])) if(t.savedId===id) delete t.savedId;
+    save(); render();
   }
   // top level: Cairos Dungeon, Arena, World Guild War, Siege Battle; a group with several contents opens a dropdown
   function counts(c){ const st=S.c[c.id], n=st&&st.teams&&st.teams[0]?st.teams[0].units.filter(id=>unitById.has(id)).length:0, l=st&&st.builds?Object.keys(st.builds).filter(id=>unitById.has(+id)).length:0;
@@ -223,7 +261,11 @@ const TeamBuilder = (() => {
   }
   function renderTeam(){
     const list=units(), t=team(); renderVars();
-    $("tbHead").innerHTML = `<h3>${esc(content().name)} team</h3><span class="note">${list.length}/${maxOf(content())} monsters${t.from?` · from ${esc(t.from)}`:""}</span>`;
+    const sv=S.saved.find(x=>x.id===t.savedId);
+    $("tbHead").innerHTML = `<h3>${esc(content().name)} team</h3><span class="note">${list.length}/${maxOf(content())} monsters${t.from?` · from ${esc(t.from)}`:""}${sv?` · saved as “${esc(sv.name)}”`:""}</span>
+      <div class="tbsave"><input id="tbName" type="text" maxlength="40" placeholder="Team name" aria-label="Team name" value="${esc(t.name||"")}">
+      <button type="button" class="btn primary" id="tbSave"${list.length?"":" disabled"} title="${sv?"Update the saved team with the monsters and builds shown":"Save this team with its builds (locked builds, else the shown results); it appears at the top"}">${sv?"Save":"Save team"}</button>
+      ${sv?`<button type="button" class="btn" id="tbSaveNew">Save as new</button>`:""}</div>`;
     $("tbSlots").innerHTML = list.length ? list.map((u,i)=>slotHtml(u,i,list.length)).join("") : `<p class="empty">No monsters yet. Add up to ${maxOf(content())} below or import one of your in-game presets. The first monster gets the best runes first.</p>`;
     $("tbAddBox").hidden = list.length>=maxOf(content());
     renderPresets(); renderPick();
@@ -394,7 +436,10 @@ const TeamBuilder = (() => {
     $("tbStop").addEventListener("click",stop);
     $("tbLockAll").addEventListener("click",()=>{ const r=curRes(); for(const u of units()){ const x=r[u.id]; if(x&&x.b&&!cstate(S.cur).builds[u.id]) lockBuild(u.id,x.b); } save(); renderTeam(); renderContent(); });
     $("tbUnlockAll").addEventListener("click",()=>{ const st=cstate(S.cur); for(const id of team().units) delete st.builds[id]; save(); renderTeam(); renderContent(); });
-    $("tbClear").addEventListener("click",()=>{ if(running) return; const t=team(), st=cstate(S.cur); for(const id of t.units) delete st.builds[id]; t.units=[]; t.ref={}; t.from=""; delete R[S.cur]; save(); render(); });
+    $("tbClear").addEventListener("click",()=>{ if(running) return; const st=cstate(S.cur); st.teams[0]={units:[], cfg:{}, ref:{}, from:""}; st.builds={}; delete R[S.cur]; save(); render(); });
+    $("tbHead").addEventListener("click",e=>{ if(running) return; if(e.target.id==="tbSave") saveTeam(false); else if(e.target.id==="tbSaveNew") saveTeam(true); });
+    $("tbHead").addEventListener("input",e=>{ if(e.target.id==="tbName"){ team().name=e.target.value; save(); } });
+    $("tbSaved").addEventListener("click",e=>{ const x=e.target.closest("[data-delsv]"); if(x){ deleteSaved(x.dataset.delsv); return; } const b=e.target.closest("[data-open]"); if(b) openSaved(b.dataset.open); });
     const opt=(id,k,f)=>$(id).addEventListener("change",e=>{ cstate(S.cur).opts[k]=f(e.target); save(); renderOpts(); });
     opt("tbOnly12","only12",t=>t.checked); $("tbLead").addEventListener("change",e=>{ cstate(S.cur).opts.lead=e.target.checked; save(); renderOpts(); renderTeam(); }); opt("tbMainLocks","mainLocks",t=>t.checked); opt("tbArtOpt","artOpt",t=>t.checked); opt("tbDepth","depth",t=>+t.value);
   }

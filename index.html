@@ -210,6 +210,7 @@
   <!-- TEAM BUILDING -->
   <section class="view" id="v-team" hidden>
     <div><h2>Team Building</h2><p class="lede">Rune a whole team at once. Pick the monsters in priority order (up to 5 for dungeons, 4 for the Arena, 3 for World Guild War and Siege), set a goal and rough min / max stats for each, then optimize: monster 1 gets the best runes first, the next one gets the best of what is left. A rune is used only once per team, but runes locked for one team stay free for your other teams, like the in-game presets. The Optimizer tab and its locks are not changed.</p></div>
+    <div class="savedstrip tbsaved" id="tbSaved" hidden></div>
     <div class="panel tbtop">
       <div class="chips tbcontent" id="tbContent" role="group" aria-label="Content"></div>
       <div id="tbBoss"></div>
@@ -224,7 +225,7 @@
           <input id="tbSearch" type="search" autocomplete="off" placeholder="Add a monster: search by name, family or element" aria-label="Add a monster to the team">
         </div>
         <details class="tbpbox" id="tbPresetBox"><summary class="btn">Import from preset</summary><div id="tbPresets" class="tbpresets"></div></details>
-        <button type="button" class="btn" id="tbClear">Clear team</button>
+        <button type="button" class="btn" id="tbClear" title="Start an empty team; saved teams are kept">New team</button>
       </div>
       <div class="mcards" id="tbPick" hidden></div>
     </div>
