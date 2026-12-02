@@ -50,8 +50,11 @@ const Overview = (() => {
     const worst=Math.min(...r.subs.map(s=>(s.v+s.grind)/SUBMAX6[s.t]));
     return r.eff + Math.max(0,best-worst)/2.8*100;
   }
+  // flat HP / ATK / DEF as main stat on slot 2, 4 or 6 is almost never worth gear: always Sell in the inventory
+  const flatMain = r => (r.slot===2||r.slot===4||r.slot===6) && (r.main[0]===1||r.main[0]===3||r.main[0]===5);
   function runeVerdict(r, line){
     if(r.unit) return "keep";
+    if(flatMain(r)) return "sell";
     if(r.level<12) return r.effMax>=line ? "power" : "sell";
     if(r.eff>=line) return "keep";
     return gemEff(r)>=line ? "gem" : "sell";
@@ -184,9 +187,22 @@ const Overview = (() => {
         <div class="chart"><span class="lbl">Efficiency of your +12 runes</span>${histogram(R12.map(r=>r.eff),40,125,5,"%")}</div></div>
     </div>`;
   }
+  /* ---------- speed: SPD substats per set (substat + grind + innate; slot 2 SPD main stat not counted) ---------- */
+  const SPD_SETS=[3,13,10,15,8,5,11,1,2,4,6,7,14,16,17,18,19,20,21,22,23,24];
+  const runeSpd = r => r.subs.reduce((x,s)=>x+(s.t===8?s.v+s.grind:0),0)+(r.innate&&r.innate[0]===8?r.innate[1]:0);
+  function speed(){
+    const R=DB.runes.filter(r=>r.level>=12), avgTop=(a,n)=>a.length>=n?a.slice(0,n).reduce((x,y)=>x+y,0)/n:null;
+    const rows=[[0,"All sets",R], ...SPD_SETS.filter(s=>SETS[s]).map(s=>[s,setName(s),R.filter(r=>r.set===s)])]
+      .map(([s,name,L])=>{ const v=L.map(runeSpd).filter(x=>x>0).sort((a,b)=>b-a); return {s,name,v,t5:avgTop(v,5),t10:avgTop(v,10),t15:avgTop(v,15),n20:v.filter(x=>x>=20).length}; })
+      .filter(x=>x.s===0||x.v.length>=3).sort((a,b)=>(a.s===0?-1:b.s===0?1:0)||(b.t5??-1)-(a.t5??-1)||b.v.length-a.v.length);
+    const c=x=>x==null?`<td class="num note">–</td>`:`<td class="num">${x.toFixed(1)}</td>`;
+    const body=rows.map(x=>`<tr${x.s?` class="click" data-spdset="${x.s}" tabindex="0" title="Show ${esc(x.name)} runes, fastest first"`:""}><td>${x.s?`<span class="setchip">${esc(x.name)}</span>`:`<b>${esc(x.name)}</b>`}</td><td class="num">${x.v.length?x.v[0]:"–"}</td>${c(x.t5)}${c(x.t10)}${c(x.t15)}<td class="num">${fmt(x.n20)}</td><td class="num">${fmt(x.v.length)}</td></tr>`).join("");
+    return `<div class="ocard">${head("Speed","SPD on your +12 runes per set: substat + grind + innate (slot 2 SPD main stat not counted). Top 5 / 10 / 15 = average of your fastest runes; “–” = fewer runes than that.")}
+      <div class="tablebox"><table class="ospd"><thead><tr><th>Set</th><th class="num">Best</th><th class="num">Top 5</th><th class="num">Top 10</th><th class="num">Top 15</th><th class="num" title="Runes with at least 20 SPD">20+ SPD</th><th class="num" title="+12 runes with any SPD">With SPD</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+  }
   function verdHelp(k, line){
     return {keep:`On a monster, or +12 and at least ${line}%`, gem:`+12, below ${line}%, but one gem (weakest substat → best legend gem) brings it to ${line}%+`,
-      power:`Below +12 and could still reach ${line}% with max rolls`, sell:`In the inventory and can't reach ${line}%`}[k];
+      power:`Below +12 and could still reach ${line}% with max rolls`, sell:`In the inventory and can't reach ${line}%, or flat HP / ATK / DEF main stat on slot 2, 4 or 6`}[k];
   }
   function dungeons(line){
     const rp=RUNE_DUNGEONS.map(d=>{ const p=runePool(d.sets,10,line); return {...d, p, gr:gradeOf(p.score,RUNE_STEPS)}; });
@@ -228,13 +244,14 @@ const Overview = (() => {
     const root=$("ovRoot"); if(!root||!DB) return;
     const P=DB.profile||null, line=keepLine(), d=dungeons(line);
     const stale=!P&&!DB.demo?`<p class="note ostale">Load your JSON again to see your profile, resources, PvP records and summon dates.</p>`:"";
-    root.innerHTML = stale + profile(P) + resources(P) + collection() + pvp(P) + runes()
+    root.innerHTML = stale + profile(P) + resources(P) + collection() + pvp(P) + runes() + speed()
       + `<div class="ocard">${head("Dungeons","Rune pools: avg efficiency of your best 10 +12 runes per slot from the sets each Cairos dungeon drops. Artifact pools: avg efficiency of your best 30. Grades D–S are Runenwerk's own scale.")}${d.farmRunes}<div class="odngs">${d.runeCards}</div>${d.artCards?`${d.farmArts}<div class="odngs">${d.artCards}</div>`:""}</div>`
       + artifacts();
   }
 
   /* ---------- clicks ---------- */
-  function openRunes(verdict, set){
+  function openRunes(verdict, set, bySpd){
+    if(bySpd) runeSort={key:8, dir:-1};
     ["fGrade","fSlot","fMain","fLoc","fSub"].forEach(id=>$(id).value=""); $("fMin").value=0;
     document.querySelectorAll("#fSet input").forEach(i=>i.checked=set!=null&&+i.value===set); updSetSum();
     $("fVerdict").value=verdict||""; renderRunes(true); showTab("runes");
@@ -246,15 +263,17 @@ const Overview = (() => {
   }
   document.addEventListener("click", e=>{
     const root=$("ovRoot"); if(!root||!root.contains(e.target)) return;
-    const t=e.target.closest("[data-verdict],[data-averdict],[data-set],[data-go],[data-el],[data-keep],[data-ava]"); if(!t) return;
+    const t=e.target.closest("[data-verdict],[data-averdict],[data-set],[data-spdset],[data-go],[data-el],[data-keep],[data-ava]"); if(!t) return;
     if(t.dataset.ava){ if(DB.demo) return; if(t.dataset.ava==="pick") pickAva(); else { try{ localStorage.removeItem(LS_AVA); }catch(e){} render(); } }
     else if(t.dataset.verdict) openRunes(t.dataset.verdict);
     else if(t.dataset.averdict) openArts(t.dataset.averdict);
     else if(t.dataset.set) openRunes("", +t.dataset.set);
+    else if(t.dataset.spdset) openRunes("", +t.dataset.spdset, true);
     else if(t.dataset.go) t.dataset.go==="runes"?openRunes(""):t.dataset.go==="artifacts"?openArts(""):showTab(t.dataset.go);
     else if(t.dataset.el){ elFilter = elFilter===+t.dataset.el ? 0 : +t.dataset.el; render(); }
     else if(t.dataset.keep){ keepSetting = t.dataset.keep==="auto" ? "auto" : keepLine(); saveKeep(); render(); if(t.dataset.keep==="manual"){ const i=$("ovKeep"); if(i) i.focus(); } }
   });
+  document.addEventListener("keydown", e=>{ if(e.key!=="Enter") return; const t=e.target.closest&&e.target.closest("#ovRoot tr[data-spdset]"); if(t) openRunes("", +t.dataset.spdset, true); });
   document.addEventListener("change", e=>{
     if(e.target.id!=="ovKeep") return; const v=Math.round(+e.target.value);
     if(v>0){ keepSetting=v; saveKeep(); render(); renderRunes(true); }
