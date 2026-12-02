@@ -287,8 +287,8 @@ function renderRunes(reset){
     L.sort((a,b)=>{ const x=val.get(a), y=val.get(b); if(x==null||y==null) return (x==null)-(y==null); return dir*(x-y); }); }
   renderRuneSort();
   document.getElementById("runeCount").textContent = L.length+" runes"+(DB.staleGrade?" · load your JSON again to see grades":"");
-  const rows=L.slice(0,runeShown).map(r=>`<tr><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="gradecell">${gradeIcon(r)}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${esc(mainTxt(r))}</td><td>${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td class="num">${pct(gp(r))}</td><td>${r.unit&&unitById.get(r.unit)?tinyPortrait(unitById.get(r.unit)):""}${esc(runeLoc(r))}</td></tr>`).join("");
-  document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th title="Slot (direction like in game) and original grade (colour)">Slot</th><th>Level</th><th>Main stat</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th class="num" title="${mine?"Max % plus the best grinds from the grindstones you own":"Max % plus a max Legend grind on every grindable substat"}">Grind %</th><th>Location</th></tr></thead><tbody>${rows||`<tr><td colspan="9" class="empty">No runes match these filters.</td></tr>`}</tbody>`;
+  const rows=L.slice(0,runeShown).map(r=>`<tr><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="gradecell">${gradeIcon(r)}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${esc(mainTxt(r))}</td><td>${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td class="num">${pct(gp(r))}</td><td>${r.unit&&unitById.get(r.unit)?tinyPortrait(unitById.get(r.unit)):""}${esc(runeLoc(r))}</td><td class="exclcell">${exclBtn(r.id)}</td></tr>`).join("");
+  document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th title="Slot (direction like in game) and original grade (colour)">Slot</th><th>Level</th><th>Main stat</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th class="num" title="${mine?"Max % plus the best grinds from the grindstones you own":"Max % plus a max Legend grind on every grindable substat"}">Grind %</th><th>Location</th><th title="Exclude a rune: the optimizer and Team Building never use it"><span class="sr">Exclude</span></th></tr></thead><tbody>${rows||`<tr><td colspan="10" class="empty">No runes match these filters.</td></tr>`}</tbody>`;
   document.getElementById("moreRunes").hidden = L.length<=runeShown;
 }
 
@@ -331,9 +331,9 @@ function renderMonsters(){
   const q=document.getElementById("mSearch").value.trim().toLowerCase(), st=document.getElementById("mStars").value, only=document.getElementById("mRuned").checked;
   const L=DB.units.filter(u=>(!q||u.name.toLowerCase().includes(q)||(u.baseName||"").toLowerCase().includes(q))&&(!st||(st==="4"?u.stars<=4:u.stars==st))&&(!only||u.runes.length));
   const rows=L.map(u=>({u,s:statsOf(u,u.runes),e:avgEff(u.runes)})).sort((a,b)=>b.s[3]-a.s[3]);
-  document.getElementById("monTable").innerHTML = `<thead><tr><th>Monster</th><th>★ / Lv</th>${VL.map(l=>`<th class="num">${l}</th>`).join("")}<th>Sets</th><th class="num">Avg. eff.</th></tr></thead><tbody>${
-    rows.map(({u,s,e})=>`<tr class="click" data-unit="${u.id}" tabindex="0"><td>${tinyPortrait(u)}${esc(u.name)}</td><td>${u.stars}★ ${u.level}</td>${[0,1,2,3,4,5,6,7].map(i=>`<td class="num">${fmt(s[i])}${i>=4&&i!==7?"%":i===7?"%":""}</td>`).join("")}<td>${completedSets(u.runes).map(x=>`<span class="setchip">${esc(setName(x))}</span>`).join(" ")||"–"}</td><td class="num eff ${effClass(e)}">${u.runes.length?pct(e):"–"}</td></tr>`).join("")
-    || `<tr><td colspan="12" class="empty">No monsters match these filters.</td></tr>`}</tbody>`;
+  document.getElementById("monTable").innerHTML = `<thead><tr><th>Monster</th><th>★ / Lv</th>${VL.map(l=>`<th class="num">${l}</th>`).join("")}<th>Sets</th><th class="num">Avg. eff.</th><th><span class="sr">Optimize</span></th></tr></thead><tbody>${
+    rows.map(({u,s,e})=>`<tr class="click" data-unit="${u.id}" tabindex="0"><td>${tinyPortrait(u)}${esc(u.name)}</td><td>${u.stars}★ ${u.level}</td>${[0,1,2,3,4,5,6,7].map(i=>`<td class="num">${fmt(s[i])}${i>=4&&i!==7?"%":i===7?"%":""}</td>`).join("")}<td>${completedSets(u.runes).map(x=>`<span class="setchip">${esc(setName(x))}</span>`).join(" ")||"–"}</td><td class="num eff ${effClass(e)}">${u.runes.length?pct(e):"–"}</td><td><button type="button" class="btn mini" data-optunit="${u.id}" title="Open ${esc(u.name)} in the optimizer">Optimize</button></td></tr>`).join("")
+    || `<tr><td colspan="13" class="empty">No monsters match these filters.</td></tr>`}</tbody>`;
 }
 
 /* ---------- artifacts tab ---------- */
@@ -406,6 +406,7 @@ document.getElementById("moreArts").addEventListener("click",()=>{ artShown+=100
 
 // where runes may come from: the monster's own runes always; "only inventory" / "only storage" (both = either) override "allow other monsters"
 function runeSrcOk(r,u,o){
+  if(EXCL[r.id]) return false;   // excluded by the user: never used, not even by the monster wearing it
   if(o.runeBlocked){ if(o.runeBlocked(r.id)) return false; }
   else if(!o.useLocked){ const lo=+LOCKS[r.id]||0; if(lo&&lo!==u.id) return false; }
   if(r.unit===u.id) return true;
@@ -713,7 +714,7 @@ function readOptions(){
   const mains={}; document.querySelectorAll(".chips[data-slot]").forEach(el=>{ const on=[...el.querySelectorAll('[aria-pressed="true"]')].map(b=>+b.dataset.t); if(on.length) mains[el.dataset.slot]=on; });
   return { sets, altA, noBroken:document.getElementById("oNoBroken").checked, mains,
     mins:VK.map(k=>num("min_"+k)), maxs:VK.map(k=>num("max_"+k)), weights:VK.map(k=>+document.getElementById("w_"+k).value||0), wEff:+document.getElementById("w_eff").value||0,
-    others:document.getElementById("oOthers").checked, invOnly:document.getElementById("oInvOnly").checked, useLocked:document.getElementById("oUseLocked").checked, stoOnly:document.getElementById("oStoOnly").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, dominated:document.getElementById("oDominated").checked, sim15:document.getElementById("oSim15").checked, topK:+document.getElementById("oTop").value, towers:towersVal(), goal:document.getElementById("oGoal").value,
+    others:document.getElementById("oOthers").checked, invOnly:document.getElementById("oInvOnly").checked, useLocked:document.getElementById("oUseLocked").checked, stoOnly:document.getElementById("oStoOnly").checked, only12:document.getElementById("oOnly12").checked, depth:+document.getElementById("oDepth").value, dominated:document.getElementById("oDominated").checked, sim15:document.getElementById("oSim15").checked, simGrind:document.getElementById("oSimGrind").value, topK:+document.getElementById("oTop").value, towers:towersVal(), goal:document.getElementById("oGoal").value,
     artOpt:document.getElementById("oArtOpt").checked, artE:artChoice("E"), artA:artChoice("A"), artR:artChoice("R") };
 }
 
@@ -746,6 +747,7 @@ function buildJob(u, o0, g){
   let total=1, before=1;
   const cands=[1,2,3,4,5,6].map(slot=>{
     let L=pool.filter(r=>r.slot===slot).map(r=>{ const v=Array.from(runeVec(r,u.base));
+      if(o.simGrind) for(const s of r.subs){ const gr=bestGrind(r,s.t,o.simGrind==="mine"); if(gr>s.grind){ const dv=runeVec({main:[r.main[0],0], innate:null, subs:[{t:s.t, v:gr-s.grind, grind:0}]},u.base); for(let k=0;k<8;k++) v[k]+=dv[k]; } }
       if(o.sim15 && r.level<15 && MAINMAX[r.main[0]]){ const mm=MAINMAX[r.main[0]][Math.max(0,Math.min(5,r.stars-1))]; const dv=Array.from(runeVec({...r,main:[r.main[0],mm],innate:null,subs:[]},u.base)), cv=Array.from(runeVec({...r,innate:null,subs:[]},u.base)); for(let k=0;k<8;k++) v[k]+=Math.max(0,dv[k]-cv[k]); }
       return {r, v}; });
     before*=Math.max(1,L.length);
@@ -814,7 +816,8 @@ async function runOptimizer(ev){
   const status=document.getElementById("oStatus"), prog=document.getElementById("oProg");
   document.getElementById("oRun").disabled=true; document.getElementById("oStop").disabled=false;
   const t0=performance.now(); prog.style.width="0";
-  const simNote=o.sim15?" · +15 simulated":"", gv=o.goal, n=variants.length;
+  const simNote=(o.sim15?" · +15 simulated":"")+(o.simGrind?(o.simGrind==="mine"?" · grinds from your stones simulated":" · max Legend grinds simulated"):""), gv=o.goal, n=variants.length;
+  lastRunForm=formSnap();
   const keyOf=b=>b.ids.slice().sort((x,y)=>x-y).join(","), merged=new Map();
   let totalAll=0, visitedAll=0, provenAll=true, emptyAll=true;
   for(let vi=0; vi<n; vi++){
@@ -834,10 +837,28 @@ async function runOptimizer(ev){
   prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
   const secs=((performance.now()-t0)/1000).toFixed(1);
   status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${provenAll?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(visitedAll)} checked in full, the rest ruled out by math)${simNote}` : (emptyAll?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-  lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; lastRunOpts={useLocked:!!o.useLocked}; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); resShown=50; resultSession=null; resultLockSig=lockSig(selUnit.id); renderResults(top);
+  lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; lastRunOpts={useLocked:!!o.useLocked, form:lastRunForm}; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); resShown=50; resultSession=null; resultLockSig=lockSig(selUnit.id); renderResults(top);
 }
 function stopWorkers(){ if(optJob){ optJob.cancel(); optJob=null; } }
 function bigNum(x){ if(x<1e4) return fmt(x); const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1e3,"thousand"]]; for(const [d,n] of u) if(x>=d) return (x/d).toFixed(x/d<10?1:0)+" "+n; return fmt(x); }
+let lastRunForm=null;
+/* optimizer settings as a plain object (saved with a build, so it can be optimized again with the same settings) */
+function formSnap(){
+  const f={v:{}, chips:{}, alt:[...document.querySelectorAll("#oAltBox select")].map(x=>x.value)};
+  document.querySelectorAll("#optForm input[id], #optForm select[id], #artPanel input[id]").forEach(el=>{ if(el.id==="oSearch") return; f.v[el.id]=el.type==="checkbox"?el.checked:el.value; });
+  document.querySelectorAll(".chips[data-slot], .chips[data-art]").forEach(el=>{ f.chips[el.dataset.slot?"s"+el.dataset.slot:"a"+el.dataset.art]=[...el.querySelectorAll('[aria-pressed="true"]')].map(b=>b.dataset.t||b.dataset.v); });
+  return f;
+}
+function formRestore(f){
+  if(!f) return;
+  document.getElementById("oAltBox").innerHTML="";
+  for(const a of (f.alt||[])){ document.getElementById("oAddAlt").click(); const sel=[...document.querySelectorAll("#oAltBox select")].pop(); if(sel) sel.value=a; }
+  for(const [id,v] of Object.entries(f.v||{})){ const el=document.getElementById(id); if(!el||id==="oSearch") continue; if(el.type==="checkbox") el.checked=!!v; else el.value=v; }
+  document.querySelectorAll(".chips[data-slot], .chips[data-art]").forEach(el=>{ const on=(f.chips||{})[el.dataset.slot?"s"+el.dataset.slot:"a"+el.dataset.art]; if(!on) return;
+    el.querySelectorAll(".chip").forEach(b=>b.setAttribute("aria-pressed", String(on.includes(b.dataset.t||b.dataset.v)))); });
+  document.getElementById("fWeights").hidden = document.getElementById("oGoal").value!=="lin";
+  updSetLimits(); artNote();
+}
 let resShown=50, lastRunOpts=null, lastTop=null, lastGoal="lin", lastArtOpt=false, resSort={key:null, dir:0};
 // builds start collapsed (head, stats, damage line); a click opens one, "show all details" opens all
 const openBuilds=new Set();
@@ -866,9 +887,14 @@ function toggleBuild(art){
 document.getElementById("results").addEventListener("click",e=>{ if(e.target.closest(".bact")) return; const h=e.target.closest(".buildhead"); if(h&&h.closest(".build[data-i]")) toggleBuild(h.closest(".build")); });
 document.getElementById("results").addEventListener("keydown",e=>{ if((e.key==="Enter"||e.key===" ")&&e.target.classList.contains("buildhead")){ e.preventDefault(); toggleBuild(e.target.closest(".build")); } });
 document.getElementById("resSort").addEventListener("change",e=>{ if(e.target.id!=="oAllDetails") return; try{ localStorage.setItem("runenwerk.allDetails", e.target.checked?"1":"0"); }catch(x){} if(!e.target.checked) openBuilds.clear(); if(lastTop) renderResults(lastTop); });
-function runeCardHtml(r,u){ const lo=lockOwner(r); return `<div class="rcard haslock${r.unit!==u.id?" moved":""}">${itemLockBtn("r",r.id,lo,u)}<span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%${lo&&lo!==u.id?` · <span class="lockmark">locked: ${esc((unitById.get(lo)||{}).name||"other monster")}</span>`:""}</span></div>`;  }
+function runeCardHtml(r,u){ const lo=lockOwner(r); return `<div class="rcard haslock${r.unit!==u.id?" moved":""}${EXCL[r.id]?" excl":""}"><span class="rbtns">${itemLockBtn("r",r.id,lo,u)}${exclBtn(r.id)}</span><span><strong>${r.slot}</strong> · ${esc(setName(r.set))} · ${esc(mainTxt(r))}</span><span class="note">${r.subs.map(s=>esc(STATN[s.t])+" "+(s.v+s.grind)).join(", ")}</span><span class="from">${r.unit===u.id?"already equipped":"from: "+esc(runeLoc(r))} · ${pct(r.eff)}%${lo&&lo!==u.id?` · <span class="lockmark">locked: ${esc((unitById.get(lo)||{}).name||"other monster")}</span>`:""}${EXCL[r.id]?` · <span class="lockmark">excluded</span>`:""}</span></div>`;  }
 // current build card: runes + artifacts can be shown or hidden; the choice is remembered
 const curOpen=()=>{ try{ return localStorage.getItem("runenwerk.curOpen")==="1"; }catch(e){ return false; } };
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-excl]"); if(!b) return; e.stopPropagation(); toggleExcl(+b.dataset.excl);
+  if(b.closest("#runeTable")){ b.outerHTML=exclBtn(+b.dataset.excl); return; }
+  if(selUnit){ if(b.closest("#curBuild")) selectUnit(selUnit.id); else if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop); }
+}, true);
 document.getElementById("curBuild").addEventListener("click",e=>{
   if(e.target.id==="oCurToggle"){ try{ localStorage.setItem("runenwerk.curOpen", curOpen()?"0":"1"); }catch(x){} if(selUnit) selectUnit(selUnit.id); return; }
   const bt=e.target.closest(".ilock"); if(!bt||!selUnit) return;
@@ -909,8 +935,15 @@ const ICON_LOCK='<path d="M7 10V7.5a5 5 0 0 1 10 0V10h1.5v11h-13V10zm2.2 0h5.6V7
 const ICON_UNLOCK='<path d="M7 10V7.5a5 5 0 0 1 9.8-1.4l-2.1.6A2.8 2.8 0 0 0 9.2 7.5V10h9.3v11h-13V10z"/>';
 const ICON_SAVE='<path d="M6 3h12v18l-6-4.2L6 21z"/>';
 const ICON_TRASH='<path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z"/>';
+// ask before anything that can't be undone with one click
+const sure = msg => { try{ return window.confirm(msg); }catch(e){ return true; } };
 const lsGet=(k,d)=>{ try{ const v=JSON.parse(localStorage.getItem(k)); return v&&typeof v==="object"?v:d; }catch(e){ return d; } };
 const lsSet=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+let EXCL=lsGet("runenwerk.excl",{});   // rune id -> 1: never used by the optimizer or Team Building
+const ICON_BAN='<path d="M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19zm0 2.3a7.2 7.2 0 0 1 5.8 11.4L7.8 6.3A7.2 7.2 0 0 1 12 4.8zM6.2 7.8l10 10A7.2 7.2 0 0 1 6.2 7.8z"/>';
+function exclBtn(id){ const on=!!EXCL[id], t=on?"Excluded: the optimizer and Team Building never use this rune · click to use it again":"Exclude this rune: the optimizer and Team Building will never use it";
+  return `<button type="button" class="iexcl${on?" on":""}" data-excl="${id}" aria-pressed="${on}" title="${t}" aria-label="${on?"Use this rune again":"Exclude this rune"}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICON_BAN}</svg></button>`; }
+function toggleExcl(id){ if(EXCL[id]) delete EXCL[id]; else EXCL[id]=1; lsSet("runenwerk.excl",EXCL); updLockNote(); }
 let LOCKS=lsGet("runenwerk.locks",{}), ALOCKS=lsGet("runenwerk.alocks",{}), SAVED=lsGet("runenwerk.saved",{}), viewSaved=0;
 // artifacts of a build that can be locked (real ids only; relics are never locked, one relic can be engraved on many monsters)
 const buildArtIds = b => (b.arts||[]).filter(id=>id>0);
@@ -928,7 +961,9 @@ function unlockIds(ids,uid,arts){ for(const id of ids) if(+LOCKS[id]===uid) dele
 function updLockNote(){
   const el=document.getElementById("oLockNote"); if(!el) return;
   const n=Object.keys(LOCKS).length, m=Object.keys(ALOCKS).length;
-  el.innerHTML = n||m ? `${n} rune${n===1?"":"s"} and ${m} artifact${m===1?"":"s"} locked <button type="button" class="linkbtn" id="oUnlockAll">unlock all</button>` : "Nothing locked yet. Use the lock on a build to reserve its runes and artifacts.";
+  const x=Object.keys(EXCL).filter(id=>runeById.has(+id)).length;
+  el.innerHTML = (n||m ? `${n} rune${n===1?"":"s"} and ${m} artifact${m===1?"":"s"} locked <button type="button" class="linkbtn" id="oUnlockAll">unlock all</button>` : "Nothing locked yet. Use the lock on a build to reserve its runes and artifacts.")
+    + (x ? `<br>${x} rune${x===1?"":"s"} excluded <button type="button" class="linkbtn" id="oInclAll">use all again</button>` : "");
 }
 function renderSavedStrip(){
   const el=document.getElementById("savedStrip"), ids=Object.keys(SAVED).map(Number).filter(id=>unitById.has(id));
@@ -963,7 +998,7 @@ function showSaved(id){
   viewSaved=u.id;
   const cur=statsOf(u,u.runes,towersVal()), g=selSkill(), curAp=withRel(artsAp(equippedIds(u),g),cur);
   document.getElementById("resSort").hidden=true; document.getElementById("moreRes").hidden=true;
-  document.getElementById("results").innerHTML = `<p class="note">Saved ${new Date(s.at).toLocaleDateString("en-US",{month:"short",day:"numeric"})} · stats as calculated when saved.</p>${resultSession?`<div class="backbar"><button type="button" class="btn" id="backToResults">← Back to results</button><span class="note">${esc((unitById.get(resultSession.unit)||{}).name||"")} · ${resultSession.top.length} builds, pins and open builds are kept</span></div>`:""}`+buildHtml(s.b,0,u,cur,g,curAp,true);
+  document.getElementById("results").innerHTML = `<p class="note">Saved ${new Date(s.at).toLocaleDateString("en-US",{month:"short",day:"numeric"})} · stats as calculated when saved.${s.form?` <button type="button" class="btn" id="reoptSaved" title="Load the settings this build was found with and run the optimizer again (uses your current runes)">Re-optimize with these settings</button>`:` <span>Saved before settings were stored: save it again to re-optimize it later with the same settings.</span>`}</p>${resultSession?`<div class="backbar"><button type="button" class="btn" id="backToResults">← Back to results</button><span class="note">${esc((unitById.get(resultSession.unit)||{}).name||"")} · ${resultSession.top.length} builds, pins and open builds are kept</span></div>`:""}`+buildHtml(s.b,0,u,cur,g,curAp,true);
   renderSavedStrip();
   document.getElementById("results").scrollIntoView({block:"nearest"});
 }
@@ -974,7 +1009,9 @@ document.getElementById("results").addEventListener("click",e=>{
   if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop);
 });
 function deleteSaved(id){
-  const s=SAVED[id]; if(s){ unlockIds(s.b.ids,id,buildArtIds(s.b)); delete SAVED[id]; lsSet("runenwerk.saved",SAVED); }
+  const s=SAVED[id], u=unitById.get(+id);
+  if(s&&!sure(`Delete the saved build of ${u?u.name:"this monster"}? Its runes and artifacts get unlocked.`)) return;
+  if(s){ unlockIds(s.b.ids,id,buildArtIds(s.b)); delete SAVED[id]; lsSet("runenwerk.saved",SAVED); }
   const was=viewSaved===id; if(was) viewSaved=0; renderSavedStrip();
   if(was){ if(lastTop) renderResults(lastTop); else document.getElementById("results").innerHTML=""; }
   else if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop);
@@ -991,13 +1028,16 @@ document.getElementById("results").addEventListener("click",e=>{
   if(act==="save"){
     if(isSavedBuild(b,u)){ unlockIds(b.ids,u.id,buildArtIds(b)); delete SAVED[u.id]; }
     else { const old=SAVED[u.id]; if(old) unlockIds(old.b.ids.filter(id=>!b.ids.includes(id)),u.id,buildArtIds(old.b).filter(id=>!buildArtIds(b).includes(id)));
-      SAVED[u.id]={b:{...b, lin:lastGoal==="lin"}, at:Date.now()}; lockIds(b.ids,u.id,buildArtIds(b)); }
+      SAVED[u.id]={b:{...b, lin:lastGoal==="lin"}, at:Date.now(), form:(lastRunOpts&&lastRunOpts.form)||null}; lockIds(b.ids,u.id,buildArtIds(b)); }
     lsSet("runenwerk.saved",SAVED); renderSavedStrip();
   }
   renderResults(lastTop);
 });
 document.getElementById("results").addEventListener("click",e=>{ if(e.target.closest("#backToResults")){ backToResults(); Nav.push(); } });
-document.getElementById("optForm").addEventListener("click",e=>{ if(e.target.id!=="oUnlockAll") return; LOCKS={}; ALOCKS={}; saveLocks(); if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop); });
+document.getElementById("results").addEventListener("click",e=>{ if(!e.target.closest("#reoptSaved")) return; const s=SAVED[viewSaved]; if(!s||!s.form) return;
+  formRestore(s.form); resultSession=null; document.getElementById("resSort").hidden=false; document.getElementById("optForm").requestSubmit(); document.getElementById("oStatus").scrollIntoView({block:"nearest"}); });
+document.getElementById("optForm").addEventListener("click",e=>{ if(e.target.id!=="oInclAll") return; if(!sure("Use all excluded runes again?")) return; EXCL={}; lsSet("runenwerk.excl",EXCL); updLockNote(); if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop); if(selUnit) selectUnit(selUnit.id); renderRunes(false); });
+document.getElementById("optForm").addEventListener("click",e=>{ if(e.target.id!=="oUnlockAll") return; if(!sure("Unlock all runes and artifacts? Saved builds stay, but their runes can then be used by other monsters.")) return; LOCKS={}; ALOCKS={}; saveLocks(); if(viewSaved) showSaved(viewSaved); else if(lastTop) renderResults(lastTop); });
 document.getElementById("resSort").addEventListener("click",e=>{
   const c=e.target.closest(".sortchip"); if(!c||!lastTop) return;
   const k=c.dataset.k;
@@ -1106,17 +1146,17 @@ const drop=document.getElementById("drop");
 ["dragleave","drop"].forEach(t=>document.addEventListener(t,e=>{e.preventDefault(); if(t==="drop"||e.target===document.documentElement) drop.classList.remove("over");}));
 document.addEventListener("drop",e=>{ const f=e.dataTransfer&&e.dataTransfer.files[0]; if(f) loadFile(f); });
 document.getElementById("demoBtn").addEventListener("click",()=>setData(makeDemo(),false));
-const forgetData=()=>{ try{localStorage.removeItem("runenwerk.data"); localStorage.removeItem("runenwerk.nicks"); localStorage.removeItem("runenwerk.avatar");}catch(e){} document.getElementById("fileIn").value=""; setData(makeDemo(),false); };
+const forgetData=()=>{ if(!sure("Remove your account data from this browser? Locks, saved builds and teams stay, but you need to load your JSON again.")) return; try{localStorage.removeItem("runenwerk.data"); localStorage.removeItem("runenwerk.nicks"); localStorage.removeItem("runenwerk.avatar");}catch(e){} document.getElementById("fileIn").value=""; setData(makeDemo(),false); };
 document.getElementById("forgetBtn").addEventListener("click",forgetData);
 document.getElementById("forgetTop").addEventListener("click",forgetData);
 
 ["fGrade","fSlot","fMain","fLoc","fSub","fMin","fVerdict"].forEach(id=>document.getElementById(id).addEventListener("input",()=>renderRunes(true)));
 document.getElementById("moreRunes").addEventListener("click",()=>{ runeShown+=100; renderRunes(false); });
 ["mSearch","mStars","mRuned"].forEach(id=>document.getElementById(id).addEventListener("input",renderMonsters));
-const openUnit=id=>{ document.getElementById("oSearch").value=""; closePicker(); if(!selUnit||selUnit.id!==+id) stashResults(); selectUnit(id); showTab("optimizer"); };
+const openUnit=id=>{ document.getElementById("oSearch").value=""; closePicker(); if(!selUnit||selUnit.id!==+id) stashResults(); selectUnit(id); showTab("optimizer"); window.scrollTo(0,0); };
 const openDetail=id=>showMonster(+id);
-document.getElementById("monTable").addEventListener("click",e=>{ const tr=e.target.closest("tr[data-unit]"); if(tr) openDetail(tr.dataset.unit); });
-document.getElementById("monTable").addEventListener("keydown",e=>{ const tr=e.target.closest("tr[data-unit]"); if(tr&&e.key==="Enter") openDetail(tr.dataset.unit); });
+document.getElementById("monTable").addEventListener("click",e=>{ const ob=e.target.closest("[data-optunit]"); if(ob){ e.stopPropagation(); openUnit(ob.dataset.optunit); return; } const tr=e.target.closest("tr[data-unit]"); if(tr) openDetail(tr.dataset.unit); });
+document.getElementById("monTable").addEventListener("keydown",e=>{ if(e.target.closest("button")) return; const tr=e.target.closest("tr[data-unit]"); if(tr&&e.key==="Enter") openDetail(tr.dataset.unit); });
 {
   const input=document.getElementById("oSearch"), box=document.getElementById("oResults");
   input.addEventListener("input",()=>{ pickIdx=0; openPicker(); });

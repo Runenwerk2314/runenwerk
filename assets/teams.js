@@ -129,6 +129,7 @@ const TeamBuilder = (() => {
     $("tbStatus").textContent=`Opened “${s.name}”. Change it and press Save to update it, or Save as new.`;
   }
   function deleteSaved(id){
+    const sv=S.saved.find(x=>x.id===id); if(sv&&!sure(`Delete the saved team “${sv.name}”?`)) return;
     S.saved=S.saved.filter(x=>x.id!==id);
     for(const c of Object.values(S.c)) for(const t of (c.teams||[])) if(t.savedId===id) delete t.savedId;
     save(); render();
@@ -435,8 +436,8 @@ const TeamBuilder = (() => {
     $("tbRun").addEventListener("click",runTeam);
     $("tbStop").addEventListener("click",stop);
     $("tbLockAll").addEventListener("click",()=>{ const r=curRes(); for(const u of units()){ const x=r[u.id]; if(x&&x.b&&!cstate(S.cur).builds[u.id]) lockBuild(u.id,x.b); } save(); renderTeam(); renderContent(); });
-    $("tbUnlockAll").addEventListener("click",()=>{ const st=cstate(S.cur); for(const id of team().units) delete st.builds[id]; save(); renderTeam(); renderContent(); });
-    $("tbClear").addEventListener("click",()=>{ if(running) return; const st=cstate(S.cur); st.teams[0]={units:[], cfg:{}, ref:{}, from:""}; st.builds={}; delete R[S.cur]; save(); render(); });
+    $("tbUnlockAll").addEventListener("click",()=>{ const st=cstate(S.cur); if(team().units.some(id=>st.builds[id])&&!sure("Unlock the runes of this team? Its locked builds are removed.")) return; for(const id of team().units) delete st.builds[id]; save(); renderTeam(); renderContent(); });
+    $("tbClear").addEventListener("click",()=>{ if(running) return; const st=cstate(S.cur), t0=st.teams[0]; if(t0&&t0.units.length&&!t0.savedId&&!sure("Start a new team? This unsaved team and its locks are cleared. Use Save first to keep it.")) return; st.teams[0]={units:[], cfg:{}, ref:{}, from:""}; st.builds={}; delete R[S.cur]; save(); render(); });
     $("tbHead").addEventListener("click",e=>{ if(running) return; if(e.target.id==="tbSave") saveTeam(false); else if(e.target.id==="tbSaveNew") saveTeam(true); });
     $("tbHead").addEventListener("input",e=>{ if(e.target.id==="tbName"){ team().name=e.target.value; save(); } });
     $("tbSaved").addEventListener("click",e=>{ const x=e.target.closest("[data-delsv]"); if(x){ deleteSaved(x.dataset.delsv); return; } const b=e.target.closest("[data-open]"); if(b) openSaved(b.dataset.open); });
