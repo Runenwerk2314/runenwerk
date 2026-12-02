@@ -222,6 +222,28 @@ const TeamBuilder = (() => {
     const out=[]; VL.forEach((l,k)=>{ if(c.maxs[k]!=null&&v[k]>+c.maxs[k]) out.push(`${l} max ${c.maxs[k]} is below ${fmt(v[k])}, what ${u.name} has without runes plus the chosen set bonuses`); });
     return out;
   }
+  // in-game "Suggested" tab (from the Runenwerk SWEX plugin): shown per monster, applied only with its button
+  const P0 = x => Math.round(x*100)+"%";
+  function suggHtml(u){
+    const v=Sugg.view(u.master);
+    if(!v) return `<div class="tbing"><span class="note">No in-game suggestion for ${esc(u.name)} yet. Open its Suggested tab in the game while SW Exporter runs with the <a href="swex-plugin/RunenwerkSuggested.js" download>Runenwerk plugin</a>, then load <code>runenwerk-suggested.json</code> here.</span></div>`;
+    const sets=v.sets.slice(0,3).map(x=>`${x.ids.map(setName).join(" + ")} ${P0(x.p)}`).join(" · ");
+    const mains=[2,4,6].map(sl=>`Slot ${sl}: ${v.mains[sl].slice(0,2).map(x=>`${esc(STATN[x.t]||"?")} ${P0(x.p)}`).join(", ")||"–"}`).join(" · ");
+    const subs=v.subs.slice(0,5).map(x=>esc(STATN[x.t]||"?")).join(", ");
+    const age=Math.floor((Date.now()-v.at)/864e5);
+    return `<div class="tbing"><div class="tbingtxt"><span class="lbl">In-game suggested${age>0?` · ${age} day${age===1?"":"s"} old`:""}</span><span class="note"><b>Sets</b> ${esc(sets)}</span><span class="note"><b>Main stats</b> ${mains}</span><span class="note"><b>Popular substats</b> ${subs}</span></div><button type="button" class="btn" data-usesugg="1" title="Set A / B / C from the most popular set combo (similar combos as “or”) and slot 2 / 4 / 6 from the main stat most players use">Use in-game suggestion</button></div>`;
+  }
+  // most popular combo -> Set A (its 4-piece set, else the first 2-piece) and B / C; combos that differ only in Set A become "or";
+  // a slot gets the main stat at least 60% of players use, else stays "any"
+  function applySugg(u){
+    const v=Sugg.view(u.master); if(!v||!v.sets.length) return false; const c=cfgOf(u.id);
+    const split=ids=>{ const four=ids.find(x=>pcs(x)===4), rest=ids.slice(); if(four) rest.splice(rest.indexOf(four),1); const a=four||rest.shift()||0; return [a, rest[0]||0, rest[1]||0]; };
+    const best=split(v.sets[0].ids); c.sets=best; c.altA=[];
+    for(const x of v.sets.slice(1,4)){ if(x.p<v.sets[0].p*0.25) break; const o=split(x.ids);
+      if(o[0]&&o[0]!==best[0]&&o[1]===best[1]&&o[2]===best[2]&&pcs(o[0])===pcs(best[0])&&!c.altA.includes(o[0])) c.altA.push(o[0]); }
+    for(const sl of [2,4,6]){ const t=v.mains[sl][0]; c.mains[sl] = t&&t.p>=0.6&&MAINS[sl].includes(t.t) ? t.t : 0; }
+    return true;
+  }
   function cfgHtml(u, c){
     const b4=bossOf(S.cur,4), mm=VK.map((k,i)=>`<div class="field mmfield"><label>${VL[i]}</label><div class="mmrow"><input data-f="min" data-i="${i}" type="number" step="1" min="0" placeholder="min" aria-label="${VL[i]} minimum" value="${c.mins[i]??""}"><span aria-hidden="true">–</span><input data-f="max" data-i="${i}" type="number" step="1" min="0" placeholder="max" aria-label="${VL[i]} maximum" value="${c.maxs[i]??""}"></div></div>`).join("");
     const mains=[2,4,6].map(s=>`<div class="field"><label>Slot ${s}</label><select data-f="main" data-s="${s}"><option value="0">any</option>${MAINS[s].map(t=>`<option value="${t}"${+c.mains[s]===t?" selected":""}>${esc(STATN[t])}</option>`).join("")}</select></div>`).join("");
@@ -236,6 +258,7 @@ const TeamBuilder = (() => {
         ${mains}
         <label class="check"><input type="checkbox" data-f="nb"${c.noBroken?" checked":""}> no broken sets</label></div>
       <div class="statgrid mmgrid tbmm">${mm}</div>${hints}
+      ${suggHtml(u)}
       <div class="tbsug"><button type="button" class="btn" data-suggest="1" title="Fill the goal and min / max from the monster's skills, its job in the team and the runes still free for it">Suggest limits</button>${c.sug?`<span class="note">Suggested: ${esc(c.sug.why.join(" · "))}</span>`:`<span class="note">Uses the skills, the job in the team and your free runes. Nothing leaves your browser.</span>`}</div></div>`;
   }
   const btn=(act,on,label,icon,dis)=>`<button type="button" class="bact${on?" on":""}" data-act="${act}" aria-pressed="${!!on}" title="${esc(label)}" aria-label="${esc(label)}"${dis?" disabled":""}><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></button>`;
@@ -334,7 +357,20 @@ const TeamBuilder = (() => {
     $("tbOnly12").checked=o.only12; $("tbLead").checked=o.lead; $("tbMainLocks").checked=o.mainLocks; $("tbArtOpt").checked=o.artOpt;
     $("tbDepth").innerHTML=DEPTHS.map(([v,l])=>`<option value="${v}"${o.depth===v?" selected":""}>${l}</option>`).join("");
     const nO=Object.keys(LOCKS).length;
+    renderSuggNote();
     $("tbLockNote").textContent = `Runes locked in other teams stay free here. ${nO} rune${nO===1?" is":"s are"} locked in the Optimizer${o.mainLocks?" and kept out of this team":", ignored here"}.`;
+  }
+  // which monsters of this content's teams have no in-game suggestion yet
+  function renderSuggNote(){
+    const el=$("tbSuggNote"); if(!el) return; const us=[...contentUnits(S.cur)].map(id=>unitById.get(id)).filter(Boolean);
+    if(!us.length){ el.innerHTML=""; return; }
+    const miss=us.filter(u=>!Sugg.get(u.master)), have=us.length-miss.length;
+    el.innerHTML = `In-game suggestions: ${have} of ${us.length} monster${us.length===1?"":"s"} in ${multi()?"your "+esc(content().short)+" teams":"this team"}.${miss.length?` Missing: ${miss.map(u=>esc(u.name)).join(", ")}. Open their Suggested tab in the game with the <a href="swex-plugin/RunenwerkSuggested.js" download>Runenwerk SWEX plugin</a> running, then load the file.`:""}`;
+  }
+  function suggLoaded(n){
+    render(); const st=$("tbStatus");
+    if(st) st.textContent = n ? `In-game suggestions loaded: ${n} monster${n===1?"":"s"} new or updated, ${Sugg.count()} in total. Use “Use in-game suggestion” on a monster to apply them.` : `No new in-game suggestions in this file (${Sugg.count()} monsters known).`;
+    if(typeof showTab==="function"&&$("v-team")&&$("v-team").hidden) showTab("team");
   }
   // monster picker (add to team)
   function renderPick(){
@@ -377,6 +413,7 @@ const TeamBuilder = (() => {
   function lockBuild(uid, b){ const st=cstate(S.cur); st.builds[uid]={ids:b.ids.slice(), arts:(b.arts||[]).slice(), relic:b.relic||0, v:Array.from(b.v), sets:b.sets.slice(), dm:b.dm||0, red:b.red||0, bonus:(b.bonus||new Array(8).fill(0)).slice(), at:Date.now()}; }
   function onSlotClick(e){
     const art=e.target.closest(".tbslot"); if(!art) return; const uid=+art.dataset.u, t=team(), st=cstate(S.cur);
+    if(e.target.closest("[data-usesugg]")){ const u=unitById.get(uid); if(u&&applySugg(u)){ openCfg.add(uid); delete R[rk()]; save(); renderTeam(); $("tbStatus").textContent=`In-game suggestion used for ${u.name}: sets and slot 2 / 4 / 6 are set. Min / max are unchanged.`; } return; }
     if(e.target.closest("[data-suggest]")){ const u=unitById.get(uid); if(u&&!st.builds[uid]) suggest([u]); else $("tbStatus").textContent="Unlock this monster first to get new limits."; return; }
     if(e.target.closest("[data-addalt]")){ const c=cfgOf(uid); c.altA.push(0); openCfg.add(uid); save(); renderTeam(); return; }
     const h=e.target.closest("[data-hint]");
@@ -420,22 +457,36 @@ const TeamBuilder = (() => {
      (2) its job in the team (supports move first, damage dealers after them), (3) the runes still free for it: per stat the best
      sum this pool could give, then a quick search checks that all limits together can be met and loosens them until they can. */
   const PVP_ACC = 45;          // Siege / WGW / Arena: ACC goal for debuffers when the enemy is unknown (vs. 100% RES that is a 55% resist chance)
-  const RESISTABLE = new Set([33,37,42,44,68,91]);   // neutral effects that can be resisted: ATB down, strip, steal, cooltime, buff duration
+  // effects that make a monster a controller (ACC worth it): DEF / ATK SPD down, provoke, sleep, freeze, stun, silence, oblivion,
+  // buff block, ATB down, strip, steal, cooltime up, seal
+  const CONTROL = new Set([20,21,22,24,25,27,28,30,32,33,37,42,44,112]);
   const ALLY_FX = new Set([17,34,35,36,43,52,53]);  // ATB up, cleanse, heal, revive, cooltime down, buff duration up, debuff duration down
+  const ROLE_JOB = {spd:"support", fast:"support", bruiser:"tank", ehp:"tank", dmg:"atk"};
+  // what the monster is for: from the goal you picked (anything but the default), else the in-game suggested main stats, else its skills
   function skillProfile(u){
-    const m=MONSTERS.get(u.master), P={atk:0, hp:0, def:0, spd:0, debuff:false, ally:false, dmg:false, arch:(m&&m.archetype)||""};
+    const m=MONSTERS.get(u.master), P={atk:0, hp:0, def:0, spd:0, ctrl:0, ally:false, passAlly:false, dmg:false, arch:(m&&m.archetype)||"", src:"skills"};
     const E=new Map((EFFECTS||[]).map(e=>[e.id,e]));
     for(const sid of (m&&m.skills)||[]){ const sk=SKILLS_BY_ID.get(sid); if(!sk) continue;
       for(const k of sk.scalesWith||[]){ if(k==="ATK") P.atk++; else if(k==="MAX HP") P.hp++; else if(k==="DEF") P.def++; else if(k==="SPD"||k==="Relative SPD") P.spd++; }
       if(sk.multiplier&&sk.hits>0) P.dmg=true;
+      let ctl=false, ally=false;
       for(const [id,self] of sk.fx||[]){ const e=E.get(id), t=e&&e.type;
-        if(!self && (t==="Debuff"||RESISTABLE.has(id))) P.debuff=true;
-        if(!self && (t==="Buff"||ALLY_FX.has(id))) P.ally=true; }
-      if(/allies|ally/i.test(sk.description||"") && /recover|heal|attack bar|cooltime|remove.*harmful/i.test(sk.description||"")) P.ally=true;
+        if(!self && (t==="Debuff"&&CONTROL.has(id) || CONTROL.has(id))) ctl=true;
+        if(!self && (t==="Buff"||ALLY_FX.has(id))) ally=true; }
+      if(/allies|ally/i.test(sk.description||"") && /recover|heal|attack bar|cooltime|remove.*harmful/i.test(sk.description||"")) ally=true;
+      // passives: auras like Leo's speed limit are not resisted, so they never ask for ACC
+      if(sk.passive){ if(ally) P.passAlly=true; } else if(ctl) P.ctrl++;
+      if(ally) P.ally=true;
     }
-    // job: damage dealer (by its scaling stat), bruiser (HP / DEF scaling), support
-    const top=Math.max(P.atk,P.hp,P.def);
-    P.job = P.arch==="Support"&&P.atk<=P.hp+P.def+1 || (!P.dmg&&P.ally) ? "support" : top===0 ? (P.arch==="Attack"?"atk":"support") : P.atk===top ? "atk" : "tank";
+    const top=Math.max(P.atk,P.hp,P.def), sv=Sugg.view(u.master), c=cfgOf(u.id);
+    if(ROLE_JOB[c.role]){ P.job=ROLE_JOB[c.role]; P.src="goal"; }
+    else if(sv&&sv.mains[4][0]&&sv.mains[6][0]){ const m2=(sv.mains[2][0]||{}).t, m4=sv.mains[4][0].t, m6=sv.mains[6][0].t;
+      P.job = (m4===9||m4===10)&&(m6===4||m6===3) ? "atk" : m6===6&&P.def ? "tank" : m2===8 ? "support" : "tank"; P.src="in-game"; }
+    else P.job = P.arch==="Support"&&(P.passAlly||P.atk<=P.hp+P.def+1) || (!P.dmg&&P.ally) ? "support" : top===0 ? (P.arch==="Attack"?"atk":"support") : P.atk===top ? "atk" : "tank";
+    // ACC: controllers (supports / tanks with one control skill, damage dealers with two), or when players often roll ACC on it
+    const accTop = sv ? sv.subs.slice(0,4).some(x=>x.t===12) : false;
+    P.acc = accTop || (P.job==="atk" ? P.ctrl>=2 : P.ctrl>=1);
+    P.accWhy = accTop ? "players often use ACC on it" : "control skills";
     return P;
   }
   // best sheet value per stat with the free runes: base + best rune of each slot for that stat + best set bonus for it
@@ -456,10 +507,11 @@ const TeamBuilder = (() => {
     let spd=at(3,fs); const tp=topOf(S.cur);
     if(tp&&P.job==="support"){ const need=Math.max(0,Math.ceil(tp.fast.spd+1-bv[3])); if(need<=at(3,0.9)) { spd=Math.max(spd,need); } }
     if(spdCap&&P.job!=="support"&&spd>=spdCap){ spd=Math.max(Math.floor(ceil[3].base), spdCap-15); maxs[3]=spdCap-1; why.push(`SPD at most ${spdCap-1}, so the support moves first`); }
+    if(P.src!=="skills") why.push(`job: ${P.job==="atk"?"damage dealer":P.job==="tank"?"bruiser / tank":"support"} (from ${P.src==="goal"?"the goal you picked":"the in-game suggested main stats"})`);
     mins[3]=spd; why.push(`SPD ≥ ${spd} (${P.job==="support"?"support, moves early":P.spd?"skills scale with SPD":"after the supports"})`);
     // ACC for debuffs
-    if(P.debuff){ const want = tp ? Math.max(0,Math.ceil(tp.res.res-15-bv[7])) : c.pvp ? PVP_ACC : 0;
-      if(want>0){ const a=cap(7,want); mins[7]=a; why.push(`ACC ≥ ${a}% (skills with debuffs${tp?`, ${tp.res.name} has ${tp.res.res}% RES`:", enemy RES often 100%"}${a<want?`, your runes allow about ${a}`:""})`); } }
+    if(P.acc){ const want = tp ? Math.max(0,Math.ceil(tp.res.res-15-bv[7])) : c.pvp ? PVP_ACC : 0;
+      if(want>0){ const a=cap(7,want); mins[7]=a; why.push(`ACC ≥ ${a}% (${P.accWhy}${tp?`, ${tp.res.name} has ${tp.res.res}% RES`:", enemy RES often 100%"}${a<want?`, your runes allow about ${a}`:""})`); } }
     // CRI Rate for ATK damage dealers: 100% in battle, leader skill / element bonus counted
     if(P.job==="atk"){ const want=Math.max(0,Math.ceil(100-bv[4])), a=cap(4,want); mins[4]=a; why.push(`CRI Rate ≥ ${a}% (${a<want?"as much as your runes allow":"100% in battle"})`); }
     // HP / DEF for HP / DEF scalers and tanks
@@ -618,6 +670,7 @@ const TeamBuilder = (() => {
     $("tbClear").addEventListener("click",()=>{ if(running) return; const st=cstate(S.cur), t0=team(); if(t0.units.length&&!t0.savedId&&!sure(multi()?"Clear this team? Its monsters and locks are removed; the other teams stay. Use Save first to keep it.":"Start a new team? This unsaved team and its locks are cleared. Use Save first to keep it.")) return;
       for(const id of t0.units) delete st.builds[id]; delete R[rk()]; st.teams[st.ti]=emptyTeam(); save(); render(); });
     $("tbRunAll").addEventListener("click",runAll);
+    $("suggIn").addEventListener("change",e=>{ for(const f of e.target.files) loadFile(f); e.target.value=""; });
     $("tbSuggest").addEventListener("click",()=>{ const st=cstate(S.cur); suggest(units().filter(u=>!st.builds[u.id])); });
     $("tbTeams").addEventListener("click",e=>{ if(running) return; const st=cstate(S.cur), c=content();
       const tb=e.target.closest("[data-ti]"); if(tb){ st.ti=+tb.dataset.ti; adding=false; save(); render(); return; }
@@ -634,6 +687,6 @@ const TeamBuilder = (() => {
   }
   async function loadDungeons(){ try{ const r=await fetch("data/dungeons.json",{cache:"no-cache"}); if(r.ok){ DUN=await r.json(); render(); } }catch(e){ DUN=null; } }
   if($("v-team")){ wire(); loadDungeons(); }
-  return {refresh:render, contents:CONTENTS};
+  return {refresh:render, contents:CONTENTS, suggLoaded};
 })();
 window.TeamBuilder = TeamBuilder;
