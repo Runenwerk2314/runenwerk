@@ -235,7 +235,8 @@ const TeamBuilder = (() => {
         <div class="field" title="For three 2-piece sets, e.g. Fight + Fight + Fight: pick the same set in A, B and C"><label>Set C</label><select data-f="set" data-i="2">${setOpts(c.sets[2],aPieces(c)+pcs(c.sets[1]))}</select></div>
         ${mains}
         <label class="check"><input type="checkbox" data-f="nb"${c.noBroken?" checked":""}> no broken sets</label></div>
-      <div class="statgrid mmgrid tbmm">${mm}</div>${hints}</div>`;
+      <div class="statgrid mmgrid tbmm">${mm}</div>${hints}
+      <div class="tbsug"><button type="button" class="btn" data-suggest="1" title="Fill the goal and min / max from the monster's skills, its job in the team and the runes still free for it">Suggest limits</button>${c.sug?`<span class="note">Suggested: ${esc(c.sug.why.join(" · "))}</span>`:`<span class="note">Uses the skills, the job in the team and your free runes. Nothing leaves your browser.</span>`}</div></div>`;
   }
   const btn=(act,on,label,icon,dis)=>`<button type="button" class="bact${on?" on":""}" data-act="${act}" aria-pressed="${!!on}" title="${esc(label)}" aria-label="${esc(label)}"${dis?" disabled":""}><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg></button>`;
   const ICON_CROWN='<path d="M3 7l4.5 4L12 4l4.5 7L21 7l-2 12H5z"/>', ICON_UP='<path d="M12 5l7 8h-5v6h-4v-6H5z"/>', ICON_DOWN='<path d="M12 19l-7-8h5V5h4v6h5z"/>', ICON_X='<path d="M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4L12 13.4 6.4 19 5 17.6 10.6 12 5 6.4z"/>';
@@ -326,7 +327,7 @@ const TeamBuilder = (() => {
     $("tbAddBox").hidden = list.length>=maxOf(content());
     renderPresets(); renderPick();
     const st=cstate(S.cur), anyRes=list.some(u=>{ const r=curRes()[u.id]; return r&&r.b&&!st.builds[u.id]; }), anyLock=list.some(u=>st.builds[u.id]);
-    $("tbLockAll").disabled=!anyRes; $("tbUnlockAll").disabled=!anyLock; $("tbRun").disabled=running||!list.length;
+    $("tbLockAll").disabled=!anyRes; $("tbUnlockAll").disabled=!anyLock; $("tbRun").disabled=running||!list.length; $("tbSuggest").disabled=running||!list.some(u=>!st.builds[u.id]);
   }
   function renderOpts(){
     const o=cstate(S.cur).opts;
@@ -376,6 +377,7 @@ const TeamBuilder = (() => {
   function lockBuild(uid, b){ const st=cstate(S.cur); st.builds[uid]={ids:b.ids.slice(), arts:(b.arts||[]).slice(), relic:b.relic||0, v:Array.from(b.v), sets:b.sets.slice(), dm:b.dm||0, red:b.red||0, bonus:(b.bonus||new Array(8).fill(0)).slice(), at:Date.now()}; }
   function onSlotClick(e){
     const art=e.target.closest(".tbslot"); if(!art) return; const uid=+art.dataset.u, t=team(), st=cstate(S.cur);
+    if(e.target.closest("[data-suggest]")){ const u=unitById.get(uid); if(u&&!st.builds[uid]) suggest([u]); else $("tbStatus").textContent="Unlock this monster first to get new limits."; return; }
     if(e.target.closest("[data-addalt]")){ const c=cfgOf(uid); c.altA.push(0); openCfg.add(uid); save(); renderTeam(); return; }
     const h=e.target.closest("[data-hint]");
     if(h){ const tp=topOf(S.cur), c=cfgOf(uid); if(!tp) return;
@@ -395,7 +397,7 @@ const TeamBuilder = (() => {
     if(f==="set"||f==="alt"){ if(f==="set") c.sets[+e.target.dataset.i]=+v; else { if(+v) c.altA[+e.target.dataset.i]=+v; else c.altA.splice(+e.target.dataset.i,1); }
       if(!+c.sets[0]) c.altA=[]; save(); openCfg.add(+art.dataset.u); renderTeam(); return; }
     if(f==="role") c.role=v; else if(f==="main") c.mains[e.target.dataset.s]=+v;
-    else if(f==="nb") c.noBroken=e.target.checked; else if(f==="min") c.mins[+e.target.dataset.i]=num; else if(f==="max") c.maxs[+e.target.dataset.i]=num;
+    else if(f==="nb") c.noBroken=e.target.checked; else if(f==="min"){ c.mins[+e.target.dataset.i]=num; delete c.sug; } else if(f==="max"){ c.maxs[+e.target.dataset.i]=num; delete c.sug; }
     save(); art.querySelector(".tbsum").textContent=cfgSummary(c);
   }
   // one monster's search options; blocked runes / artifacts: picked earlier in this run, locked for another monster of this content,
@@ -412,6 +414,102 @@ const TeamBuilder = (() => {
       topK:1, towers:{}, bonus, goal:role.goal, artOpt:o.artOpt, artE:"any", artA:"any", artR:"any", timeLimit:15000,
       runeBlocked:id=>takenR.has(id)||mine.has(id)||ext.r.has(id)||(o.mainLocks&&!!LOCKS[id]&&+LOCKS[id]!==u.id),
       artBlocked:id=>takenA.has(id)||mineA.has(id)||ext.a.has(id)||(o.mainLocks&&!!ALOCKS[id]&&+ALOCKS[id]!==u.id)};
+  }
+  /* ---------- suggested limits ("Suggest limits") ----------
+     Worked out locally, no outside data: (1) the monster's skills (what they scale with, debuffs, buffs / heals for allies),
+     (2) its job in the team (supports move first, damage dealers after them), (3) the runes still free for it: per stat the best
+     sum this pool could give, then a quick search checks that all limits together can be met and loosens them until they can. */
+  const PVP_ACC = 45;          // Siege / WGW / Arena: ACC goal for debuffers when the enemy is unknown (vs. 100% RES that is a 55% resist chance)
+  const RESISTABLE = new Set([33,37,42,44,68,91]);   // neutral effects that can be resisted: ATB down, strip, steal, cooltime, buff duration
+  const ALLY_FX = new Set([17,34,35,36,43,52,53]);  // ATB up, cleanse, heal, revive, cooltime down, buff duration up, debuff duration down
+  function skillProfile(u){
+    const m=MONSTERS.get(u.master), P={atk:0, hp:0, def:0, spd:0, debuff:false, ally:false, dmg:false, arch:(m&&m.archetype)||""};
+    const E=new Map((EFFECTS||[]).map(e=>[e.id,e]));
+    for(const sid of (m&&m.skills)||[]){ const sk=SKILLS_BY_ID.get(sid); if(!sk) continue;
+      for(const k of sk.scalesWith||[]){ if(k==="ATK") P.atk++; else if(k==="MAX HP") P.hp++; else if(k==="DEF") P.def++; else if(k==="SPD"||k==="Relative SPD") P.spd++; }
+      if(sk.multiplier&&sk.hits>0) P.dmg=true;
+      for(const [id,self] of sk.fx||[]){ const e=E.get(id), t=e&&e.type;
+        if(!self && (t==="Debuff"||RESISTABLE.has(id))) P.debuff=true;
+        if(!self && (t==="Buff"||ALLY_FX.has(id))) P.ally=true; }
+      if(/allies|ally/i.test(sk.description||"") && /recover|heal|attack bar|cooltime|remove.*harmful/i.test(sk.description||"")) P.ally=true;
+    }
+    // job: damage dealer (by its scaling stat), bruiser (HP / DEF scaling), support
+    const top=Math.max(P.atk,P.hp,P.def);
+    P.job = P.arch==="Support"&&P.atk<=P.hp+P.def+1 || (!P.dmg&&P.ally) ? "support" : top===0 ? (P.arch==="Attack"?"atk":"support") : P.atk===top ? "atk" : "tank";
+    return P;
+  }
+  // best sheet value per stat with the free runes: base + best rune of each slot for that stat + best set bonus for it
+  function statCeil(u, opt){
+    const base=Array.from(baseVec(u,{},false)), best=[1,2,3,4,5,6].map(()=>new Array(8).fill(0));
+    for(const r of DB.runes){ if(!runeSrcOk(r,u,opt)||(opt.only12&&r.level<12)) continue; if(opt.mains[r.slot]&&!opt.mains[r.slot].includes(r.main[0])) continue;
+      const v=runeVec(r,u.base), b=best[r.slot-1]; for(let k=0;k<8;k++) if(v[k]>b[k]) b[k]=v[k]; }
+    const setMax=new Array(8).fill(0); for(const k of Object.keys(SETS)){ if(!(SETS[k][1]>0)) continue; const v=setBonusVec(+k,u.base); for(let i=0;i<8;i++) setMax[i]=Math.max(setMax[i],v[i]); }
+    return base.map((x,k)=>({base:x, top:x+best.reduce((a,b)=>a+b[k],0)+setMax[k]}));
+  }
+  // first guess for one monster: {role, mins, maxs, why[]}
+  function guessLimits(u, P, ceil, spdCap){
+    const c=content(), bv=bonusFor(u).vec, mins=new Array(8).fill(null), maxs=new Array(8).fill(null), why=[];
+    const at=(k,f)=>Math.floor(ceil[k].base+(ceil[k].top-ceil[k].base)*f), cap=(k,v)=>Math.min(v,at(k,0.85));
+    const role = P.job==="support" ? "spd" : P.job==="tank" ? "bruiser" : "avg";
+    // SPD: supports first (high share of what the runes allow), damage dealers and bruisers after them
+    const fs = P.job==="support" ? 0.8 : P.spd ? 0.75 : P.job==="tank" ? 0.55 : 0.6;
+    let spd=at(3,fs); const tp=topOf(S.cur);
+    if(tp&&P.job==="support"){ const need=Math.max(0,Math.ceil(tp.fast.spd+1-bv[3])); if(need<=at(3,0.9)) { spd=Math.max(spd,need); } }
+    if(spdCap&&P.job!=="support"&&spd>=spdCap){ spd=Math.max(Math.floor(ceil[3].base), spdCap-15); maxs[3]=spdCap-1; why.push(`SPD at most ${spdCap-1}, so the support moves first`); }
+    mins[3]=spd; why.push(`SPD ≥ ${spd} (${P.job==="support"?"support, moves early":P.spd?"skills scale with SPD":"after the supports"})`);
+    // ACC for debuffs
+    if(P.debuff){ const want = tp ? Math.max(0,Math.ceil(tp.res.res-15-bv[7])) : c.pvp ? PVP_ACC : 0;
+      if(want>0){ const a=cap(7,want); mins[7]=a; why.push(`ACC ≥ ${a}% (skills with debuffs${tp?`, ${tp.res.name} has ${tp.res.res}% RES`:", enemy RES often 100%"}${a<want?`, your runes allow about ${a}`:""})`); } }
+    // CRI Rate for ATK damage dealers: 100% in battle, leader skill / element bonus counted
+    if(P.job==="atk"){ const want=Math.max(0,Math.ceil(100-bv[4])), a=cap(4,want); mins[4]=a; why.push(`CRI Rate ≥ ${a}% (${a<want?"as much as your runes allow":"100% in battle"})`); }
+    // HP / DEF for HP / DEF scalers and tanks
+    if(P.job==="tank"||P.hp||P.def){ for(const [k,n,on] of [[0,"HP",P.hp||P.job==="tank"],[2,"DEF",P.def||P.job==="tank"]]) if(on){ const v=at(k,0.55); mins[k]=v; why.push(`${n} ≥ ${fmt(v)} (${P[n.toLowerCase()]?"skills scale with "+n:"survives longer"})`); } }
+    if(P.job==="support"){ const r=at(6,0.4); if(r>ceil[6].base+10){ mins[6]=Math.min(r,100); why.push(`RES ≥ ${Math.min(r,100)}% (support should not get stunned)`); } }
+    return {role, mins, maxs, why};
+  }
+  // loosen every min by 15% of what the runes add, a few times, until a quick search finds a build; returns the build or null
+  async function fitLimits(u, g, takenR, takenA, ext, onStep){
+    const c=cfgOf(u.id), keep={role:c.role, mins:c.mins.slice(), maxs:c.maxs.slice()};
+    c.role=g.role; let found=null, tries=0, ceil=null;
+    for(; tries<5 && !cancelled; tries++){
+      c.mins=g.mins.slice(); c.maxs=g.maxs.slice();
+      const opt=optionsFor(u,takenR,takenA,ext); opt.depth=25; opt.timeLimit=5000; opt.topK=1;
+      ceil=ceil||statCeil(u,opt);
+      let pool=[];
+      for(const sv of setVariants(c)){ const {msg, cands}=buildJob(u,{...opt, sets:sv},GENERIC_DMG); if(cands.some(x=>x.length===0)) continue;
+        job=runJob(msg,{}); const out=await job.promise; job=null; if(out.cancelled) break; pool.push(...out.top); }
+      pool.sort((x,y)=>y.sc-x.sc); if(pool[0]){ found=pool[0]; break; }
+      if(onStep) onStep(tries+1);
+      g.mins=g.mins.map((x,k)=>x==null?null:Math.floor(x-(Math.max(0,x-ceil[k].base))*0.15));
+      if(tries===3) g.maxs=new Array(8).fill(null);
+    }
+    if(!found){ c.role=keep.role; c.mins=keep.mins; c.maxs=keep.maxs; return null; }
+    if(tries) g.why.push(`all mins lowered ${tries}× so the free runes reach them together (numbers above are before that)`);
+    c.sug={why:g.why.slice(), at:Date.now()};
+    return found;
+  }
+  // suggest limits for the given monsters of the shown team, in team order; runes found for earlier monsters are kept out for later ones
+  async function suggest(list){
+    if(running||!list.length) return; if(!MONSTERS.size||!SKILLS_BY_ID.size){ $("tbStatus").textContent="Skill data is not loaded yet, try again in a moment."; return; }
+    const set=list.filter(u=>cfgOf(u.id).mins.some(x=>x!=null)||cfgOf(u.id).maxs.some(x=>x!=null));
+    if(set.length&&!sure(`Replace the goal and min / max limits of ${set.map(u=>u.name).join(", ")} with suggestions?`)) return;
+    running=true; cancelled=false; $("tbRun").disabled=true; $("tbRunAll").disabled=true; $("tbSuggest").disabled=true; $("tbStop").disabled=false; renderTeamTabs();
+    const me=team(), st=cstate(S.cur), ext=reservedFor(S.cur,me), takenR=new Set(), takenA=new Set(), status=$("tbStatus"), prog=$("tbProg"); prog.style.width="0";
+    const all=units(), todo=new Set(list.map(u=>u.id)); let n=0, ok=0, spdCap=0;
+    // locked monsters and monsters not asked for keep their runes (locked build, or the shown result)
+    const r0=curRes(); for(const u of all) if(!todo.has(u.id)){ const b=st.builds[u.id]||(r0[u.id]&&r0[u.id].b); if(b){ b.ids.forEach(id=>takenR.add(id)); (b.arts||[]).forEach(id=>id>0&&takenA.add(id)); } }
+    // supports first, so the damage dealers can be kept slower than them
+    const prof=new Map(all.map(u=>[u.id,skillProfile(u)])), order=all.filter(u=>todo.has(u.id)).sort((a,b)=>(prof.get(b.id).job==="support")-(prof.get(a.id).job==="support"));
+    for(const u of all){ const c=cfgOf(u.id); if(!todo.has(u.id)&&prof.get(u.id).job==="support"&&c.mins[3]!=null) spdCap=Math.max(spdCap,+c.mins[3]); }
+    for(const u of order){ if(cancelled) break;
+      status.textContent=`Suggesting limits · ${u.name} (${n+1} of ${order.length}) …`;
+      const P=prof.get(u.id), opt=optionsFor(u,takenR,takenA,ext), g=guessLimits(u,P,statCeil(u,opt),P.job==="support"?0:spdCap);
+      const b=await fitLimits(u,g,takenR,takenA,ext,t=>{ status.textContent=`Suggesting limits · ${u.name} · loosening (${t}) …`; });
+      if(b){ ok++; b.ids.forEach(id=>takenR.add(id)); (b.arts||[]).forEach(id=>id>0&&takenA.add(id)); if(P.job==="support") spdCap=Math.max(spdCap,+cfgOf(u.id).mins[3]||0); openCfg.add(u.id); }
+      n++; prog.style.width=(n/order.length*100)+"%"; delete R[rk()]; save(); renderTeam();
+    }
+    running=false; $("tbStop").disabled=true; save(); render();
+    status.textContent=(cancelled?"Cancelled. ":"")+`Suggested limits for ${ok} of ${order.length} monster${order.length===1?"":"s"}${ok<n?" (for the others no build was found even with loose limits; their limits are unchanged)":""}. They come from the skills, the job in the team and the runes still free${multi()?" after the other teams":""}. Check them in “Goal, sets & stats”, then optimize.`;
   }
   const overlap = (a,b) => { const m=new Set(b); let n=0; for(const x of a) if(m.has(x)) n++; return n; };
   const sameBuild = (x,y) => x&&y&&x.b&&y.b ? overlap(x.b.ids,y.b.ids)===x.b.ids.length&&x.b.ids.length===y.b.ids.length : !(x&&x.b)&&!(y&&y.b);
@@ -520,6 +618,7 @@ const TeamBuilder = (() => {
     $("tbClear").addEventListener("click",()=>{ if(running) return; const st=cstate(S.cur), t0=team(); if(t0.units.length&&!t0.savedId&&!sure(multi()?"Clear this team? Its monsters and locks are removed; the other teams stay. Use Save first to keep it.":"Start a new team? This unsaved team and its locks are cleared. Use Save first to keep it.")) return;
       for(const id of t0.units) delete st.builds[id]; delete R[rk()]; st.teams[st.ti]=emptyTeam(); save(); render(); });
     $("tbRunAll").addEventListener("click",runAll);
+    $("tbSuggest").addEventListener("click",()=>{ const st=cstate(S.cur); suggest(units().filter(u=>!st.builds[u.id])); });
     $("tbTeams").addEventListener("click",e=>{ if(running) return; const st=cstate(S.cur), c=content();
       const tb=e.target.closest("[data-ti]"); if(tb){ st.ti=+tb.dataset.ti; adding=false; save(); render(); return; }
       if(e.target.closest("[data-addteam]")){ if(st.teams.length<maxTeams(c)){ st.teams.push(emptyTeam()); st.ti=st.teams.length-1; adding=false; save(); render(); $("tbSearch").focus(); } return; }
