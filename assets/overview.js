@@ -193,10 +193,10 @@ const Overview = (() => {
   function speed(){
     const R=DB.runes.filter(r=>r.level>=12), avgTop=(a,n)=>a.length>=n?a.slice(0,n).reduce((x,y)=>x+y,0)/n:null;
     const rows=[[0,"All sets",R], ...SPD_SETS.filter(s=>SETS[s]).map(s=>[s,setName(s),R.filter(r=>r.set===s)])]
-      .map(([s,name,L])=>{ const v=L.map(runeSpd).filter(x=>x>0).sort((a,b)=>b-a); return {s,name,v,t5:avgTop(v,5),t10:avgTop(v,10),t15:avgTop(v,15),n20:v.filter(x=>x>=20).length}; })
+      .map(([s,name,L])=>{ const v=L.map(runeSpd).filter(x=>x>0).sort((a,b)=>b-a), best=L.reduce((m,r)=>!m||runeSpd(r)>runeSpd(m)||(runeSpd(r)===runeSpd(m)&&r.eff>m.eff)?r:m,null); return {s,name,v,best:best&&runeSpd(best)>0?best.id:0,t5:avgTop(v,5),t10:avgTop(v,10),t15:avgTop(v,15),n20:v.filter(x=>x>=20).length}; })
       .filter(x=>x.s===0||x.v.length>=3).sort((a,b)=>(a.s===0?-1:b.s===0?1:0)||(b.t5??-1)-(a.t5??-1)||b.v.length-a.v.length);
     const c=x=>x==null?`<td class="num note">–</td>`:`<td class="num">${x.toFixed(1)}</td>`;
-    const body=rows.map(x=>`<tr${x.s?` class="click" data-spdset="${x.s}" tabindex="0" title="Show ${esc(x.name)} runes, fastest first"`:""}><td>${x.s?`<span class="setchip">${esc(x.name)}</span>`:`<b>${esc(x.name)}</b>`}</td><td class="num">${x.v.length?x.v[0]:"–"}</td>${c(x.t5)}${c(x.t10)}${c(x.t15)}<td class="num">${fmt(x.n20)}</td><td class="num">${fmt(x.v.length)}</td></tr>`).join("");
+    const body=rows.map(x=>`<tr${x.s?` class="click" data-spdset="${x.s}" data-rid="${x.best}" tabindex="0" title="Show ${esc(x.name)} runes, fastest first (jumps to the ${x.v.length?x.v[0]:""} SPD rune)"`:""}><td>${x.s?`<span class="setchip">${esc(x.name)}</span>`:`<b>${esc(x.name)}</b>`}</td><td class="num">${x.v.length?x.v[0]:"–"}</td>${c(x.t5)}${c(x.t10)}${c(x.t15)}<td class="num">${fmt(x.n20)}</td><td class="num">${fmt(x.v.length)}</td></tr>`).join("");
     return `<div class="ocard">${head("Speed","SPD on your +12 runes per set: substat + grind + innate (slot 2 SPD main stat not counted). Top 5 / 10 / 15 = average of your fastest runes; “–” = fewer runes than that.")}
       <div class="tablebox"><table class="ospd"><thead><tr><th>Set</th><th class="num">Best</th><th class="num">Top 5</th><th class="num">Top 10</th><th class="num">Top 15</th><th class="num" title="Runes with at least 20 SPD">20+ SPD</th><th class="num" title="+12 runes with any SPD">With SPD</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
   }
@@ -250,11 +250,15 @@ const Overview = (() => {
   }
 
   /* ---------- clicks ---------- */
-  function openRunes(verdict, set, bySpd){
+  function openRunes(verdict, set, bySpd, focusId){
     if(bySpd) runeSort={key:8, dir:-1};
     ["fGrade","fSlot","fMain","fLoc","fSub"].forEach(id=>$(id).value=""); $("fMin").value=0;
     document.querySelectorAll("#fSet input").forEach(i=>i.checked=set!=null&&+i.value===set); updSetSum();
+    if(bySpd){ const bg=$("rBeforeGrind"); if(bg) bg.checked=false; }
     $("fVerdict").value=verdict||""; renderRunes(true); showTab("runes");
+    // jump to one rune (e.g. the fastest of a set) and highlight it; otherwise start at the top of the list
+    requestAnimationFrame(()=>{ const tr=focusId?document.querySelector(`#runeTable tr[data-rid="${focusId}"]`):null;
+      if(tr){ tr.scrollIntoView({block:"center"}); tr.classList.remove("rhl"); void tr.offsetWidth; tr.classList.add("rhl"); } else $("v-runes").scrollIntoView({block:"start"}); });
   }
   function openArts(verdict){
     ["aType","aMain","aGrade","aLoc","aEff"].forEach(id=>$(id).value=""); $("aMin").value=0;
@@ -268,12 +272,12 @@ const Overview = (() => {
     else if(t.dataset.verdict) openRunes(t.dataset.verdict);
     else if(t.dataset.averdict) openArts(t.dataset.averdict);
     else if(t.dataset.set) openRunes("", +t.dataset.set);
-    else if(t.dataset.spdset) openRunes("", +t.dataset.spdset, true);
+    else if(t.dataset.spdset) openRunes("", +t.dataset.spdset, true, +t.dataset.rid);
     else if(t.dataset.go) t.dataset.go==="runes"?openRunes(""):t.dataset.go==="artifacts"?openArts(""):showTab(t.dataset.go);
     else if(t.dataset.el){ elFilter = elFilter===+t.dataset.el ? 0 : +t.dataset.el; render(); }
     else if(t.dataset.keep){ keepSetting = t.dataset.keep==="auto" ? "auto" : keepLine(); saveKeep(); render(); if(t.dataset.keep==="manual"){ const i=$("ovKeep"); if(i) i.focus(); } }
   });
-  document.addEventListener("keydown", e=>{ if(e.key!=="Enter") return; const t=e.target.closest&&e.target.closest("#ovRoot tr[data-spdset]"); if(t) openRunes("", +t.dataset.spdset, true); });
+  document.addEventListener("keydown", e=>{ if(e.key!=="Enter") return; const t=e.target.closest&&e.target.closest("#ovRoot tr[data-spdset]"); if(t) openRunes("", +t.dataset.spdset, true, +t.dataset.rid); });
   document.addEventListener("change", e=>{
     if(e.target.id!=="ovKeep") return; const v=Math.round(+e.target.value);
     if(v>0){ keepSetting=v; saveKeep(); render(); renderRunes(true); }
