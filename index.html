@@ -210,12 +210,13 @@
 
   <!-- TEAM BUILDING -->
   <section class="view" id="v-team" hidden>
-    <div><h2>Team Building</h2><p class="lede">Rune a whole team at once. Pick the monsters in priority order (up to 5 for dungeons, 4 for the Arena, 3 for World Guild War and Siege), set a goal and rough min / max stats for each, then optimize: monster 1 gets the best runes first, the next one gets the best of what is left. A rune is used only once per team, but runes locked for one team stay free for your other teams, like the in-game presets. The Optimizer tab and its locks are not changed.</p></div>
+    <div><h2>Team Building</h2><p class="lede">Rune a whole team at once. Pick the monsters in priority order (up to 5 for dungeons, 4 for the Arena, 3 for World Guild War and Siege), set a goal and rough min / max stats for each, then optimize: monster 1 gets the best runes first, the next one gets the best of what is left. A rune is used only once per team, but runes locked for one team stay free for your other teams, like the in-game presets, unless you reserve them for that team. For Siege and World Guild War you can build up to 5 teams at once that never share a rune. The Optimizer tab and its locks are not changed.</p></div>
     <div class="savedstrip tbsaved" id="tbSaved" hidden></div>
     <div class="panel tbtop">
       <div class="chips tbcontent" id="tbContent" role="group" aria-label="Content"></div>
       <div id="tbBoss"></div>
     </div>
+    <div id="tbTeams" hidden></div>
     <div class="tbhead" id="tbHead"></div>
     <div id="tbVars" hidden></div>
     <div id="tbSlots" style="display:grid;gap:12px"></div>
@@ -241,6 +242,7 @@
       <p class="note" id="tbLockNote"></p>
       <div class="tbbtns">
         <button class="btn primary" id="tbRun" type="button">Optimize team</button>
+        <button class="btn primary" id="tbRunAll" type="button" hidden title="Optimize every team in tab order; no rune is used twice">Optimize all teams</button>
         <button class="btn" id="tbStop" type="button" disabled>Cancel</button>
         <button class="btn" id="tbLockAll" type="button">Lock all new builds</button>
         <button class="btn" id="tbUnlockAll" type="button">Unlock team</button>

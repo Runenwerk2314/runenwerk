@@ -496,3 +496,10 @@ td.exclcell{width:1%;padding-left:4px;padding-right:8px}
 @keyframes rhl{0%,60%{background:var(--accent-soft)}100%{background:transparent}}
 #runeTable tr.rhl>td{animation:rhl 3s ease-out}
 #runeTable tr.rhl{outline:2px solid var(--accent);outline-offset:-2px}
+.tbteams{display:flex;gap:8px;flex-wrap:wrap}
+.tbteam{flex:1 1 170px;display:grid;gap:3px;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;cursor:pointer}
+.tbteam[aria-selected="true"]{border-color:var(--teal);box-shadow:inset 0 0 0 1px var(--teal)}
+.tbteam:disabled{cursor:default;opacity:.7}
+.tbteamadd{flex:0 1 150px;align-content:center;border-style:dashed;color:var(--muted)}
+.tbteamacts{margin:6px 0 0}
+.tbexcl{flex-basis:100%}
