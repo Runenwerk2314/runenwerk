@@ -8,6 +8,8 @@
 // Artifacts: msg.art holds groups per side (element / archetype), one per main stat, each with a flat stat vector and
 // the artifacts' damage effects (cd, add). Every build gets the best pair. For a fixed main-stat pair the goal is linear
 // in the effects, so the best artifact of each side is found on its own. Bounds use the largest flat stats and effects.
+// msg.close: fallback when no build meets the limits. Mins and maxs become soft: the search finds the builds with the
+// smallest shortfall (sum of (min - stat) and (stat - max), each divided by the stat's norm), ties broken by the weights.
 let floorExt = -Infinity, go = null;
 const yieldNow = () => new Promise(r => setTimeout(r, 0));
 // yield to the message queue (floor updates) at most every 20 ms: browsers clamp setTimeout to about 4 ms each time
@@ -21,7 +23,7 @@ self.onmessage = (e) => {
 
 async function run(msg) {
   const {base, cands, setBonus, setNeed, reqSets, noBroken, mins, maxs = [], w, norm, wEff, topK, INT,
-         goal = "lin", cap = [], dmg = null, art = null, part = 0, parts = 1, timeLimit = 20000} = msg;
+         goal = "lin", cap = [], dmg = null, art = null, part = 0, parts = 1, timeLimit = 20000, close = false} = msg;
   const CAP = 100, lin = goal === "lin", n = 6;
   const mult = dmg ? new Function("a", "d", "h", "s", "return " + dmg.expr) : null;
   const addK = art ? art.addK : 0, Z4 = [0, 0, 0, 0], dmgW = dmg && !dmg.fixed;
@@ -111,9 +113,9 @@ async function run(msg) {
       if (skip) continue;
       for (let k = 0; k < 8; k++) v2[k] = vr[k] + c.f[k];
       applyR(v2, c.r); const dm = relDm, red = relRed;
-      let ok = true;
-      for (let k = 0; k < 8; k++) if ((mins[k] !== null && v2[k] < mins[k]) || (maxs[k] != null && v2[k] > maxs[k])) { ok = false; break; }
-      if (!ok) continue;
+      if (!close) { let ok = true;
+        for (let k = 0; k < 8; k++) if ((mins[k] !== null && v2[k] < mins[k]) || (maxs[k] != null && v2[k] > maxs[k])) { ok = false; break; }
+        if (!ok) continue; }
       if (linF) { const sc = linF(v2); if (!best || sc > best.sc) best = {sc, v: Array.from(v2), c, dm, red}; continue; }   // artifact effects do not change a weighted score
       const ie = pickItem(c.ge.items, v2, dm), ia = pickItem(c.ga.items, v2, dm);
       adB[0] = ie.add[0] + ia.add[0]; adB[1] = ie.add[1] + ia.add[1]; adB[2] = ie.add[2] + ia.add[2]; adB[3] = ie.add[3] + ia.add[3];
@@ -149,6 +151,16 @@ async function run(msg) {
   }
   let visitedAll = 0, lastPost = Date.now(), stopped = false;
   const deadline = Date.now() + timeLimit;
+  // close mode: minus the normalized shortfall at the highest stats hi (mins) and the lowest stats lo (maxs), plus a tiny
+  // weighted tie-break at hi. It only grows with every stat in hi and only shrinks with every stat in lo, so with hi / lo
+  // at their best reachable values it is a valid bound.
+  const TIE = 1e-6, capSet = new Set(cap);
+  const closeAt = (hi, lo) => { let s = 0;
+    for (let k = 0; k < 8; k++) { if (mins[k] !== null && hi[k] < mins[k]) s -= (mins[k] - hi[k]) / norm[k];
+      if (maxs[k] != null && lo[k] > maxs[k]) s -= (lo[k] - maxs[k]) / norm[k];
+      if (w[k] > 0) s += TIE * w[k] * (capSet.has(k) ? Math.min(hi[k], Math.max(CAP, base[k])) : hi[k]) / norm[k]; }
+    return s; };
+  const closeSc = v => closeAt(v, v);
 
   // one search. mode "lin": weights wv; mode "goal": exact on goalVal. Returns local top list.
   async function search(wv, wE, K, mode, shareFloor, budget, onProgress, seed) {
@@ -177,6 +189,9 @@ async function run(msg) {
     const capUBdyn = d => { let s = 0; for (const k of capW) { const hi = Math.max(CAP, base[k]); s += wv[k] * (Math.min(hi, base[k] + acc[k] + remStat[k][d] + setDyn(valK[k], cnt, intang, n - d)) - base[k]) / norm[k]; } return s; };
     const goalUBdyn = d => { for (let k = 0; k < 8; k++) vOpt[k] = base[k] + acc[k] + remStat[k][d] + (relK.includes(k) ? setDyn(valK[k], cnt, intang, n - d) : setUBstat[k]); return goalValUB(vOpt, TN); };
     const goalUB = (d, extra) => { for (let k = 0; k < 8; k++) vOpt[k] = base[k] + acc[k] + (extra ? extra[k] : 0) + remStat[k][d] + setUBstat[k]; return goalValUB(vOpt, TC); };
+    const vLo = new Float64Array(8);
+    const closeUB = (d, extra, dyn) => { for (let k = 0; k < 8; k++) { vLo[k] = base[k] + acc[k] + (extra ? extra[k] : 0);
+      vOpt[k] = vLo[k] + remStat[k][d] + (dyn && relK.includes(k) ? setDyn(valK[k], cnt, intang, n - d) : setUBstat[k]) + flatMax[k] + relAll[k]; } return closeAt(vOpt, vLo); };
     function leaf(partSc) {
       let best = null, bestSc = -Infinity;
       const tryC = (c) => { const dn = done(c);
@@ -186,6 +201,9 @@ async function run(msg) {
         const v = new Float64Array(8); for (let k = 0; k < 8; k++) v[k] = base[k] + acc[k];
         for (const s of dn) { const b = setBonus[s]; if (b) for (let k = 0; k < 8; k++) v[k] += b[k]; }
         let linF = null;
+        if (mode === "close") {
+          if (top.length >= K) { for (let k = 0; k < 8; k++) vOpt[k] = v[k] + flatMax[k] + relAll[k]; if (closeAt(vOpt, v) <= eff()) return; }
+          linF = closeSc; }
         if (mode === "lin") { let ps = partSc; for (const s of dn) ps += bonusScore(s); const s0 = score(v) + overPenalty(v); linF = v2 => ps + score(v2) - s0; }   // artifacts and relics never touch the capped stats
         if (mode === "goal" && bestSc === -Infinity && top.length >= K && goalValUB(v, TL) <= eff()) return;   // exact rune stats: cheap check first
         const bc = bestCombo(v, linF, mode === "goal" && top.length >= K ? eff() : -Infinity); if (!bc) return;
@@ -203,18 +221,18 @@ async function run(msg) {
     const full = () => top.length >= K || (shareFloor && floorExt > -Infinity);
     function rec(d, partSc, partN) {
       if (stopped) return;
-      if (d === n) { visited++; if ((visited & 4095) === 0 && Date.now() > deadline && mode === "goal") stopped = true; leaf(partSc); return; }
+      if (d === n) { visited++; if ((visited & 4095) === 0 && Date.now() > deadline && mode !== "lin") stopped = true; leaf(partSc); return; }
       if (visited >= budget) return;
       let missing = 0; for (const s in need) { const m = need[s] - (cnt[s] || 0); if (m > 0) missing += m; }
       if (missing - (intang > 0 ? 1 : 0) > n - d) return;
-      if (full()) { const fl = eff(); if (mode === "lin" ? partN + remMax[d] + setDyn(valN, cnt, intang, n - d) + capUBdyn(d) + artUB <= fl : goalUBdyn(d) <= fl) return; }
-      for (let k = 0; k < 8; k++) { if (mins[k] !== null && base[k] + acc[k] + remStat[k][d] + setDyn(valK[k], cnt, intang, n - d) + flatMax[k] + relAll[k] < mins[k]) return; if (maxs[k] != null && base[k] + acc[k] > maxs[k]) return; }
+      if (full()) { const fl = eff(); if (mode === "lin" ? partN + remMax[d] + setDyn(valN, cnt, intang, n - d) + capUBdyn(d) + artUB <= fl : mode === "close" ? closeUB(d, null, true) <= fl : goalUBdyn(d) <= fl) return; }
+      if (mode !== "close") for (let k = 0; k < 8; k++) { if (mins[k] !== null && base[k] + acc[k] + remStat[k][d] + setDyn(valK[k], cnt, intang, n - d) + flatMax[k] + relAll[k] < mins[k]) return; if (maxs[k] != null && base[k] + acc[k] > maxs[k]) return; }
       const list = C[d];
       for (let j = 0; j < list.length; j++) {
         const c = list[j];
         if (full()) { const fl = eff();
           if (mode === "lin") { if (partN + c.scN + remMax[d + 1] + setUB + capUB(d + 1, c.v) + artUB <= fl) { if (!capW.length) break; continue; } }
-          else if (goalUB(d + 1, c.v) <= fl) continue; }
+          else if (mode === "close" ? closeUB(d + 1, c.v) <= fl : goalUB(d + 1, c.v) <= fl) continue; }
         enter(d, c); rec(d + 1, partSc + c.sc, partN + c.scN); leave(d, c);
         if (Date.now() - lastPost > 500) { lastPost = Date.now(); self.postMessage({type: "tick", visited: visitedAll + visited}); }
       }
@@ -227,10 +245,10 @@ async function run(msg) {
       enter(0, L0[a]);
       for (let b = 0; b < L1.length && !stopped; b++) {
         if ((counter++ % parts) !== part) continue;
-        if (mode === "goal" && Date.now() > deadline) { stopped = true; break; }
+        if (mode !== "lin" && Date.now() > deadline) { stopped = true; break; }
         const ca = L0[a], cb = L1[b];
         if (full()) { const fl = eff(), ex = new Float64Array(8); for (let k = 0; k < 8; k++) ex[k] = cb.v[k];
-          const ub = mode === "lin" ? ca.scN + cb.scN + remMax[2] + setUB + capUB(2, ex) + artUB : goalUB(2, ex);
+          const ub = mode === "lin" ? ca.scN + cb.scN + remMax[2] + setUB + capUB(2, ex) + artUB : mode === "close" ? closeUB(2, ex) : goalUB(2, ex);
           if (ub <= fl) { mine++; continue; } }
         enter(1, cb); rec(2, ca.sc + cb.sc, ca.scN + cb.scN); leave(1, cb);
         mine++;
@@ -247,6 +265,11 @@ async function run(msg) {
   if (cands.some(c => c.length === 0)) { self.postMessage({type: "done", top: [], visited: 0, empty: true, proven: true}); return; }
   const prog = p => self.postMessage({type: "progress", p, visited: visitedAll});
 
+  if (close) {   // candidate order: runes that help the limited stats first (weights only break ties)
+    const wc = w.map((x, k) => (mins[k] !== null ? 1 : 0) + (maxs[k] != null ? -1 : 0) + 1e-3 * x);
+    const top = await search(wc, 0, topK, "close", true, Infinity, prog);
+    self.postMessage({type: "done", top, visited: visitedAll, proven: !stopped}); return;
+  }
   if (lin) {
     const top = await search(w, wEff, topK, "lin", true, Infinity, prog);
     self.postMessage({type: "done", top, visited: visitedAll, proven: true}); return;

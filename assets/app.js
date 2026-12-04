@@ -697,7 +697,7 @@ function selectUnit(id){
     curSkills=dmgSkills(u);
     document.getElementById("oSkill").innerHTML = curSkills.length ? `<option value="">General (ATK × CRI Dmg)</option>`+curSkills.map((g,i)=>`<option value="${i}">S${g.sk.slot} · ${esc(g.sk.name)}${g.hits>1?` (${g.hits} hits)`:""}</option>`).join("") : `<option value="">General (ATK × CRI Dmg)</option>`;
     document.getElementById("oSkill").value="";
-    lastTop=null; pinned.clear(); if(viewSaved){ viewSaved=0; renderSavedStrip(); }
+    lastTop=null; lastClose=null; pinned.clear(); if(viewSaved){ viewSaved=0; renderSavedStrip(); }
   }
   const eqIds=equippedIds(u), eqAp=withRel(artsAp(eqIds, selSkill()), s);
   document.getElementById("curBuild").classList.toggle("open",curOpen());
@@ -833,11 +833,31 @@ async function runOptimizer(ev){
     for(const b of r.top){ const k=keyOf(b); if(!merged.has(k)||merged.get(k).sc<b.sc) merged.set(k,b); }
   }
   optJob=null;
-  const top=[...merged.values()].sort((a,b)=>b.sc-a.sc).slice(0,o.topK), combo=`${bigNum(totalAll)} combinations${n>1?` in ${n} set variants`:""}`;
+  let top=[...merged.values()].sort((a,b)=>b.sc-a.sc).slice(0,o.topK), close=null;
+  const combo=`${bigNum(totalAll)} combinations${n>1?` in ${n} set variants`:""}`;
+  // nothing meets the limits: search again with soft limits and show the builds that come closest, with what is missing
+  const hasLim=o.mins.some(x=>x!==null)||o.maxs.some(x=>x!==null);
+  if(!top.length&&!emptyAll&&hasLim){
+    const cm=new Map(); let cProven=true;
+    for(let vi=0; vi<n; vi++){
+      const ov={...o, sets:variants[vi], topK:CLOSE_K, timeLimit:15000}, {msg}=buildJob(u,ov,g); msg.close=true;
+      const vlabel = n>1 ? `(${vi+1}/${n}) ` : "";
+      const job=runJob(msg,{onProgress:(p,v)=>{ prog.style.width=((vi+p)/n*100)+"%"; status.textContent=`No build meets all requirements · looking for the closest build ${vlabel}· ${fmt(v)} builds checked`; }});
+      optJob=job; status.textContent=`No build meets all requirements · looking for the closest build ${vlabel}…`;
+      const r=await job.promise;
+      if(r.cancelled||optJob!==job) return;
+      cProven=cProven&&r.proven;
+      for(const b of r.top){ const k=keyOf(b); if(!cm.has(k)||cm.get(k).sc<b.sc) cm.set(k,b); }
+    }
+    optJob=null;
+    top=[...cm.values()].sort((a,b)=>b.sc-a.sc).slice(0,CLOSE_K);
+    if(top.length) close={mins:o.mins.slice(), maxs:o.maxs.slice(), proven:cProven};
+  }
   prog.style.width="100%"; document.getElementById("oRun").disabled=false; document.getElementById("oStop").disabled=true;
   const secs=((performance.now()-t0)/1000).toFixed(1);
-  status.textContent = top.length ? `${top.length} builds found in ${secs}s · ${provenAll?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(visitedAll)} checked in full, the rest ruled out by math)${simNote}` : (emptyAll?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
-  lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; lastRunOpts={useLocked:!!o.useLocked, form:lastRunForm}; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); resShown=50; resultSession=null; resultLockSig=lockSig(selUnit.id); renderResults(top);
+  status.textContent = close ? `No build meets all requirements. Showing the ${top.length===1?"build that comes":top.length+" builds that come"} closest${close.proven?"":" (time limit reached, best found)"}, with what is missing for each (${secs}s).${simNote}`
+    : top.length ? `${top.length} builds found in ${secs}s · ${provenAll?`proven best of all ${combo}`:`time limit reached, best found among ${combo}`} (${fmt(visitedAll)} checked in full, the rest ruled out by math)${simNote}` : (emptyAll?"At least one slot has no matching rune. Loosen your main stat or set choices.":"No build meets all requirements. Lower the minimum stats or allow more sets.");
+  lastClose=close; lastTop=top; lastGoal=gv; lastArtOpt=o.artOpt; lastRunOpts={useLocked:!!o.useLocked, form:lastRunForm}; resSort={key:null, dir:0}; openBuilds.clear(); pinned.clear(); resShown=50; resultSession=null; resultLockSig=lockSig(selUnit.id); renderResults(top);
 }
 function stopWorkers(){ if(optJob){ optJob.cancel(); optJob=null; } }
 function bigNum(x){ if(x<1e4) return fmt(x); const u=[[1e15,"quadrillion"],[1e12,"trillion"],[1e9,"billion"],[1e6,"million"],[1e3,"thousand"]]; for(const [d,n] of u) if(x>=d) return (x/d).toFixed(x/d<10?1:0)+" "+n; return fmt(x); }
@@ -859,6 +879,9 @@ function formRestore(f){
   document.getElementById("fWeights").hidden = document.getElementById("oGoal").value!=="lin";
   updSetLimits(); artNote();
 }
+// lastClose: set when the results are the closest builds of a search where nothing met the limits ({mins, maxs, proven})
+const CLOSE_K=5;
+let lastClose=null;
 let resShown=50, lastRunOpts=null, lastTop=null, lastGoal="lin", lastArtOpt=false, resSort={key:null, dir:0};
 // builds start collapsed (head, stats, damage line); a click opens one, "show all details" opens all
 const openBuilds=new Set();
@@ -910,9 +933,18 @@ function buildHtml(b, i, u, cur, g, curAp, saved){
     ? `<span class="bacts">${btn("unsave",false,"Delete this saved build and unlock its runes",ICON_TRASH)}</span>`
     : `<span class="bacts">${btn("pin",pin,pin?"Unpin":"Pin to the top of the list",ICON_PIN)}${btn("lock",lk,lk?"Unlock these runes":"Lock these runes for "+u.name+" (other monsters won't use them)",lk?ICON_LOCK:ICON_UNLOCK)}${btn("save",sv,sv?"Saved for "+u.name:"Save this build for "+u.name+" (also locks its runes)",ICON_SAVE)}</span>`;
   const head=saved?`<span class="rank">Saved</span>`:`<span class="chev" aria-hidden="true">▸</span><span class="rank">#${i+1}</span>${pin?`<span class="pinmark" title="Pinned">pinned</span>`:""}`;
-  return `<article class="build${i===0&&!saved?" best":""}${open?" open":""}${pin?" pinned":""}"${saved?' data-saved="'+u.id+'"':' data-i="'+i+'"'}><div class="buildhead"${saved?"":` role="button" tabindex="0" aria-expanded="${open}" title="${open?"Click to hide the runes":"Click to show the runes"}"`}>${head}<span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · ${b.sc!=null&&(saved?b.lin:lastGoal==="lin")?`score ${b.sc.toFixed(1)} · `:""}${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}${rs.length<b.ids.length?` · ${b.ids.length-rs.length} rune(s) no longer in your data`:""}</span>${acts}</div>
-      <div class="statline">${statCells(b.v,cur)}</div>${metricLine(b.v,cur,withRel(artsAp(b.arts||[],g),b),curAp)}
+  return `<article class="build${i===0&&!saved?" best":""}${open?" open":""}${pin?" pinned":""}"${saved?' data-saved="'+u.id+'"':' data-i="'+i+'"'}><div class="buildhead"${saved?"":` role="button" tabindex="0" aria-expanded="${open}" title="${open?"Click to hide the runes":"Click to show the runes"}"`}>${head}<span>${b.sets.map(setName).join(" + ")||"no sets"}</span><span class="note">avg. eff. ${pct(avgEff(rs))}% · ${b.sc!=null&&(saved?b.lin:lastGoal==="lin"&&!lastClose)?`score ${b.sc.toFixed(1)} · `:""}${moved?moved+(moved===1?" rune changes":" runes change"):"no changes"}${rs.length<b.ids.length?` · ${b.ids.length-rs.length} rune(s) no longer in your data`:""}</span>${acts}</div>
+      <div class="statline">${statCells(b.v,cur)}</div>${!saved&&lastClose?shortHtml(b.v,lastClose):""}${metricLine(b.v,cur,withRel(artsAp(b.arts||[],g),b),curAp)}
       <div class="bdetail"${open?"":" hidden"}><div class="runelist">${rs.map(r=>runeCardHtml(r,u)).join("")}</div>${b.arts&&(b.arts.some(Boolean)||b.relic)?artRow(b.arts,u,b.relic||0,b,true):""}</div></article>`;
+}
+// what a closest build misses: every min it falls short of and every max it goes over
+function shortHtml(v, lim){
+  const unit=i=>i>=4?"%":"", out=[];
+  for(let i=0;i<8;i++){
+    if(lim.mins[i]!==null&&v[i]<lim.mins[i]-1e-9){ const d=lim.mins[i]-v[i]; out.push(`<span class="miss"><b>${VL[i]}</b> ${fmt(Math.floor(v[i]+1e-9))}${unit(i)} / ${fmt(lim.mins[i])}${unit(i)} min · <strong>${fmt(Math.ceil(d-1e-9))}${unit(i)} short</strong></span>`); }
+    if(lim.maxs[i]!==null&&v[i]>lim.maxs[i]+1e-9){ const d=v[i]-lim.maxs[i]; out.push(`<span class="miss"><b>${VL[i]}</b> ${fmt(Math.ceil(v[i]-1e-9))}${unit(i)} / ${fmt(lim.maxs[i])}${unit(i)} max · <strong>${fmt(Math.ceil(d-1e-9))}${unit(i)} over</strong></span>`); }
+  }
+  return `<div class="shortline"><span class="lbl">Does not meet the limits</span>${out.join("")||'<span class="miss">all limits met</span>'}</div>`;
 }
 function renderResults(top){
   viewSaved=0;
@@ -976,7 +1008,7 @@ let resultSession=null, resultLockSig="";
 const lockSig = uid => Object.entries(LOCKS).filter(([,o])=>+o!==uid).map(([k])=>k).sort().join()+"|"+Object.entries(ALOCKS).filter(([,o])=>+o!==uid).map(([k])=>k).sort().join();
 function stashResults(){
   if(!lastTop||!selUnit||viewSaved) return;
-  resultSession={unit:selUnit.id, top:lastTop, goal:lastGoal, artOpt:lastArtOpt, sort:{...resSort}, lockSig:resultLockSig, runOpts:lastRunOpts, pins:[...pinned], open:[...openBuilds], shown:resShown, skill:document.getElementById("oSkill").value, y:window.scrollY};
+  resultSession={unit:selUnit.id, top:lastTop, close:lastClose, goal:lastGoal, artOpt:lastArtOpt, sort:{...resSort}, lockSig:resultLockSig, runOpts:lastRunOpts, pins:[...pinned], open:[...openBuilds], shown:resShown, skill:document.getElementById("oSkill").value, y:window.scrollY};
 }
 const o_useLockedAtRun=()=>!!(lastRunOpts&&lastRunOpts.useLocked);
 function backToResults(){
@@ -984,7 +1016,7 @@ function backToResults(){
   viewSaved=0;
   if(!selUnit||selUnit.id!==r.unit) selectUnit(r.unit);
   document.getElementById("oSkill").value=r.skill;
-  lastTop=r.top; lastGoal=r.goal; lastArtOpt=r.artOpt; resSort={...r.sort}; resultLockSig=r.lockSig; lastRunOpts=r.runOpts;
+  lastTop=r.top; lastClose=r.close||null; lastGoal=r.goal; lastArtOpt=r.artOpt; resSort={...r.sort}; resultLockSig=r.lockSig; lastRunOpts=r.runOpts;
   pinned.clear(); r.pins.forEach(i=>pinned.add(i)); openBuilds.clear(); r.open.forEach(i=>openBuilds.add(i)); resShown=r.shown||50;
   resultSession=null;
   selectUnit(r.unit); renderResults(lastTop); renderSavedStrip();
