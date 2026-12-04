@@ -70,7 +70,7 @@ tr.click{cursor:pointer}
 .subs{display:flex;flex-direction:column;gap:1px;font-family:var(--f-mono);font-size:12px}
 .grind{color:var(--teal);font-weight:600}
 .subscell{cursor:pointer}
-.merged{text-decoration:underline dotted var(--teal);text-decoration-thickness:1.5px;text-underline-offset:3px}
+.merged{color:var(--teal);font-weight:600}
 body.statcol .sn[class*="st-"]{color:var(--sc);font-weight:600}
 body.statcol .sn.flat{color:color-mix(in srgb,var(--sc) 62%,var(--muted))}
 .gem{color:var(--accent);font-weight:600;display:inline-flex;vertical-align:-2px}
