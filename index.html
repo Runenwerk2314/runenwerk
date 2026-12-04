@@ -121,29 +121,29 @@
     </div>
     <form class="ow-form" id="optForm">
       <div class="panel ow-steps">
-        <fieldset class="ow-step" data-step="1" style="grid-area:s1">
-          <legend><span class="ow-n">1</span>Monster</legend>
+        <div class="ow-step" role="group" aria-labelledby="owl1" data-step="1" style="grid-area:s1">
+          <div class="ow-lg" id="owl1"><span class="ow-n">1</span>Monster</div>
           <div id="oMonCard" class="ow-mon"><p class="note">Pick a monster above.</p></div>
-        </fieldset>
-        <fieldset class="ow-step" data-step="2" style="grid-area:s2">
-          <legend><span class="ow-n">2</span>Target sets</legend>
+        </div>
+        <div class="ow-step" role="group" aria-labelledby="owl2" data-step="2" style="grid-area:s2">
+          <div class="ow-lg" id="owl2"><span class="ow-n">2</span>Target sets</div>
           <div class="slotrow"><span class="lbl">Set A</span><select id="oSet1" aria-label="Set A"></select></div>
           <div id="oAltBox" style="display:grid;gap:8px"></div>
           <div class="slotrow"><span></span><button type="button" class="linkbtn" id="oAddAlt" title="Search other sets for Set A too, e.g. Fatal or Rage; the results of all variants are merged">+ or another set</button></div>
           <div class="slotrow"><span class="lbl">Set B</span><select id="oSet2" aria-label="Set B"></select></div>
           <div class="slotrow"><span class="lbl">Set C</span><select id="oSet3" aria-label="Set C"></select></div>
           <label class="check"><input type="checkbox" id="oNoBroken"> complete sets only</label>
-        </fieldset>
-        <fieldset class="ow-step" data-step="3" style="grid-area:s3">
-          <legend title="Nothing ticked in a column means any main stat is allowed on that slot"><span class="ow-n">3</span>Main stats</legend>
+        </div>
+        <div class="ow-step" role="group" aria-labelledby="owl3" data-step="3" style="grid-area:s3">
+          <div class="ow-lg" id="owl3" title="Nothing ticked in a column means any main stat is allowed on that slot"><span class="ow-n">3</span>Main stats</div>
           <div class="ow-mm" role="group" aria-label="Main stats per slot">
             <span class="ow-mmh" style="grid-column:2">S2</span><span class="ow-mmh" style="grid-column:3">S4</span><span class="ow-mmh" style="grid-column:4">S6</span>
             <span class="ow-mml st-hp" style="grid-row:2">HP%</span><span class="ow-mml st-atk" style="grid-row:3">ATK%</span><span class="ow-mml st-def" style="grid-row:4">DEF%</span><span class="ow-mml st-spd" style="grid-row:5">SPD</span><span class="ow-mml st-cr" style="grid-row:6">CR</span><span class="ow-mml st-cd" style="grid-row:7">CD</span><span class="ow-mml st-res" style="grid-row:8">RES</span><span class="ow-mml st-acc" style="grid-row:9">ACC</span><span class="ow-mml flat st-hp" style="grid-row:10">HP+</span><span class="ow-mml flat st-atk" style="grid-row:11">ATK+</span><span class="ow-mml flat st-def" style="grid-row:12">DEF+</span>
             <div class="chips" data-slot="2"></div><div class="chips" data-slot="4"></div><div class="chips" data-slot="6"></div>
           </div>
-        </fieldset>
-        <fieldset class="ow-step" data-step="4" style="grid-area:s4">
-          <legend><span class="ow-n">4</span>Artifacts</legend>
+        </div>
+        <div class="ow-step" role="group" aria-labelledby="owl4" data-step="4" style="grid-area:s4">
+          <div class="ow-lg" id="owl4"><span class="ow-n">4</span>Artifacts</div>
           <div id="artPanel" class="ow-art">
             <label class="toggle"><input type="checkbox" id="oArtOpt" role="switch"><span class="track" aria-hidden="true"></span>Optimize artifacts &amp; relic</label>
             <div class="artrows">
@@ -153,14 +153,14 @@
           </div>
             <p class="note" id="artNote"></p>
           </div>
-        </fieldset>
-        <fieldset class="ow-step" data-step="5" style="grid-area:s5">
-          <legend title="Empty = no limit. Max uses the full value, also above 100%."><span class="ow-n">5</span>Stat filters</legend>
+        </div>
+        <div class="ow-step" role="group" aria-labelledby="owl5" data-step="5" style="grid-area:s5">
+          <div class="ow-lg" id="owl5" title="Empty = no limit. Max uses the full value, also above 100%."><span class="ow-n">5</span>Stat filters</div>
           <div class="ow-mmhead" aria-hidden="true"><span>Stat</span><span>Min</span><span>Max</span><span>Stat</span><span>Min</span><span>Max</span></div>
           <div class="statgrid mmgrid ow-filters" id="oMins"></div>
-        </fieldset>
-        <fieldset class="ow-step" data-step="6" id="fWeights" style="grid-area:s6">
-          <legend title="Weight 1 = one max roll counts as one point (e.g. 8% ATK, 6 SPD, 7% CRI Dmg). Used by the objective “Weighted stats”."><span class="ow-n">6</span>Focus stats</legend>
+        </div>
+        <div class="ow-step" role="group" aria-labelledby="owl6" data-step="6" id="fWeights" style="grid-area:s6">
+          <div class="ow-lg" id="owl6" title="Weight 1 = one max roll counts as one point (e.g. 8% ATK, 6 SPD, 7% CRI Dmg). Used by the objective “Weighted stats”."><span class="ow-n">6</span>Focus stats</div>
           <div class="field ow-preset"><label for="oPreset">Preset</label><select id="oPreset">
             <option value="dmg">Damage (ATK, CRI Dmg, CRI Rate)</option>
             <option value="spd">Speed first</option>
@@ -170,7 +170,7 @@
             <option value="custom">Custom</option>
           </select></div>
           <div class="statgrid ow-weights" id="oWeights"></div>
-        </fieldset>
+        </div>
       </div>
       <aside class="panel ow-side" aria-label="Run the optimizer">
         <div class="ow-run">

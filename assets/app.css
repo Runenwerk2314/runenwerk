@@ -682,3 +682,11 @@ section.view.ow{gap:10px}
   .ow-steps{grid-template-columns:190px minmax(0,1fr) 168px;grid-template-areas:"s1 s2 s3" "s4 s5 s5" "s6 s6 s6"}
   .ow-weights{grid-template-columns:repeat(9,minmax(0,1fr))}
 }
+/* step headings are divs (a fieldset legend leaves a band at the top in Safari) */
+.ow-lg{display:flex;align-items:center;gap:9px;margin:0 0 2px;font:600 15px var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--fg)}
+.ow-step[hidden]{display:grid!important}
+.ow-step[hidden] > *{visibility:hidden}
+/* same controls in every browser: no native spinners, one chevron on selects */
+.ow-form input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.ow-form input[type=number]::-webkit-inner-spin-button,.ow-form input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.ow-form select{-webkit-appearance:none;appearance:none;padding-right:24px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8478' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:10px 6px}
