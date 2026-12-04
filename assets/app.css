@@ -18,6 +18,20 @@
   --accent:#e0a040; --accent-ink:#1a1206; --accent-soft:#3a2c17; --teal:#5cb8b1;
   --good:#6cc070; --warn:#e2a93a; --bad:#ec7a6c;
   --water:#6aa7ec; --fire:#ef7a5f; --wind:#d9b640; --light:#cfc5b0; --dark:#b28be0; color-scheme:dark}
+/* Element skins: only surfaces and accent change; stat colours stay the same family (darker on the light Wind skin for contrast). */
+:root[data-skin="water"],:root[data-skin="fire"],:root[data-skin="lightdark"]{
+  --good:#6cc070; --warn:#e2a93a; --bad:#ec7a6c; --teal:#5cb8b1;
+  --water:#6aa7ec; --fire:#ef7a5f; --wind:#d9b640; --light:#cfc5b0; --dark:#b28be0; color-scheme:dark}
+:root[data-skin="water"]{--bg:#0b1320; --surface:#111b2a; --sunk:#070e18; --line:#24364c; --fg:#e1eaf4; --muted:#93a6bc;
+  --accent:#3fc6d9; --accent-ink:#03161a; --accent-soft:#113744}
+:root[data-skin="fire"]{--bg:#190e0b; --surface:#231411; --sunk:#110907; --line:#45291f; --fg:#f2e5dc; --muted:#b59c90;
+  --accent:#ff8a3d; --accent-ink:#1f0c02; --accent-soft:#4a2412}
+:root[data-skin="lightdark"]{--bg:#0d0b12; --surface:#16131e; --sunk:#09080d; --line:#2e2839; --fg:#ece8f4; --muted:#a49db6;
+  --accent:#a47cf0; --accent-ink:#120a20; --accent-soft:#2c2046}
+:root[data-skin="wind"]{--bg:#eef0e2; --surface:#f9faf1; --sunk:#e2e6d1; --line:#cdd3b6; --fg:#1b1e15; --muted:#5d6450;
+  --accent:#4b6a14; --accent-ink:#f7fbea; --accent-soft:#dfe7c3;
+  --good:#2f7d32; --warn:#8c5a00; --bad:#b23a2e; --teal:#1f6f6b;
+  --water:#2f6fb6; --fire:#c2452d; --wind:#856500; --light:#6f6852; --dark:#6b3fa0; color-scheme:light}
 *{box-sizing:border-box}
 html,body{margin:0}
 [hidden]{display:none!important}
@@ -694,3 +708,16 @@ section.view.ow{gap:10px}
 .ow-form input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .ow-form input[type=number]::-webkit-inner-spin-button,.ow-form input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .ow-form select{-webkit-appearance:none;appearance:none;padding-right:24px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238a8478' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:10px 6px}
+
+/* Theme picker in the header */
+.skinpick{position:relative}
+.skinpick>.btn{display:inline-flex;align-items:center;gap:7px}
+.skinsw{display:inline-flex;width:28px;height:14px;border-radius:999px;overflow:hidden;border:1px solid var(--line)}
+.skinsw i{flex:1}
+.skinmenu{position:absolute;right:0;top:calc(100% + 6px);z-index:20;width:270px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.skinmenu button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:8px;padding:7px 8px;color:var(--fg);cursor:pointer;font:inherit}
+.skinmenu button:hover{background:var(--sunk)}
+.skinmenu button[aria-checked="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.skinmenu .skinsw{width:40px;height:20px;flex:none}
+.skinmenu b{display:block;font:600 15px var(--f-display);letter-spacing:.03em;text-transform:uppercase}
+.skinmenu small{display:block;font-size:12px;color:var(--muted);line-height:1.3}
