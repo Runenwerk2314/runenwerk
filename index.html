@@ -106,10 +106,10 @@
   </section>
 
   <!-- OPTIMIZER -->
-  <section class="view" id="v-optimizer" hidden>
-    <div><h2>Rune Optimizer</h2><p class="lede">Finds the best 6 runes for a monster based on your sets, minimum stats and weights. The search runs in the background and checks every useful combination of the top candidates per slot.</p></div>
-    <div class="panel mpick" id="mPick">
+  <section class="view ow" id="v-optimizer" hidden>
+    <div class="panel mpick ow-top" id="mPick">
       <div class="mpbar">
+        <h2 class="ow-title" title="Work through the steps from left to right, then hit Optimize on the right. The builds show up below.">Rune Optimizer</h2>
         <div class="msearch">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
           <input id="oSearch" type="search" autocomplete="off" placeholder="Search your monsters by name, family or element" role="combobox" aria-expanded="false" aria-controls="oResults" aria-autocomplete="list" aria-label="Search monster">
@@ -119,32 +119,49 @@
       <div class="mcards" id="oResults" role="listbox" aria-label="Monsters" hidden></div>
       <div class="savedstrip" id="savedStrip" hidden></div>
     </div>
-    <div class="opt">
-      <form class="panel optform" id="optForm">
-        <fieldset>
-          <legend>Sets</legend>
-          <div class="slotrow"><span class="lbl">Set A</span><select id="oSet1"></select></div>
+    <form class="ow-form" id="optForm">
+      <div class="panel ow-steps">
+        <fieldset class="ow-step" data-step="1" style="grid-area:s1">
+          <legend><span class="ow-n">1</span>Monster</legend>
+          <div id="oMonCard" class="ow-mon"><p class="note">Pick a monster above.</p></div>
+        </fieldset>
+        <fieldset class="ow-step" data-step="2" style="grid-area:s2">
+          <legend><span class="ow-n">2</span>Target sets</legend>
+          <div class="slotrow"><span class="lbl">Set A</span><select id="oSet1" aria-label="Set A"></select></div>
           <div id="oAltBox" style="display:grid;gap:8px"></div>
-          <div class="slotrow"><span></span><button type="button" class="linkbtn" id="oAddAlt" title="Search other sets for Set A too, e.g. Fatal or Rage; the results of all variants are merged">+ or (another set for Set A)</button></div>
-          <div class="slotrow"><span class="lbl">Set B</span><select id="oSet2"></select></div>
-          <div class="slotrow"><span class="lbl">Set C</span><select id="oSet3"></select></div>
-          <label class="check"><input type="checkbox" id="oNoBroken"> complete sets only (no broken sets)</label>
+          <div class="slotrow"><span></span><button type="button" class="linkbtn" id="oAddAlt" title="Search other sets for Set A too, e.g. Fatal or Rage; the results of all variants are merged">+ or another set</button></div>
+          <div class="slotrow"><span class="lbl">Set B</span><select id="oSet2" aria-label="Set B"></select></div>
+          <div class="slotrow"><span class="lbl">Set C</span><select id="oSet3" aria-label="Set C"></select></div>
+          <label class="check"><input type="checkbox" id="oNoBroken"> complete sets only</label>
         </fieldset>
-        <fieldset>
-          <legend>Main stats</legend>
-          <div class="slotrow"><span class="lbl">Slot 2</span><div class="chips" data-slot="2"></div></div>
-          <div class="slotrow"><span class="lbl">Slot 4</span><div class="chips" data-slot="4"></div></div>
-          <div class="slotrow"><span class="lbl">Slot 6</span><div class="chips" data-slot="6"></div></div>
-          <p class="note">Nothing selected means any main stat is allowed.</p>
+        <fieldset class="ow-step" data-step="3" style="grid-area:s3">
+          <legend title="Nothing ticked in a column means any main stat is allowed on that slot"><span class="ow-n">3</span>Main stats</legend>
+          <div class="ow-mm" role="group" aria-label="Main stats per slot">
+            <span class="ow-mmh" style="grid-column:2">S2</span><span class="ow-mmh" style="grid-column:3">S4</span><span class="ow-mmh" style="grid-column:4">S6</span>
+            <span class="ow-mml st-hp" style="grid-row:2">HP%</span><span class="ow-mml st-atk" style="grid-row:3">ATK%</span><span class="ow-mml st-def" style="grid-row:4">DEF%</span><span class="ow-mml st-spd" style="grid-row:5">SPD</span><span class="ow-mml st-cr" style="grid-row:6">CR</span><span class="ow-mml st-cd" style="grid-row:7">CD</span><span class="ow-mml st-res" style="grid-row:8">RES</span><span class="ow-mml st-acc" style="grid-row:9">ACC</span><span class="ow-mml flat st-hp" style="grid-row:10">HP+</span><span class="ow-mml flat st-atk" style="grid-row:11">ATK+</span><span class="ow-mml flat st-def" style="grid-row:12">DEF+</span>
+            <div class="chips" data-slot="2"></div><div class="chips" data-slot="4"></div><div class="chips" data-slot="6"></div>
+          </div>
         </fieldset>
-        <fieldset>
-          <legend>Min. &amp; Max. stats</legend>
-          <div class="statgrid mmgrid" id="oMins"></div>
-          <p class="note">Leave a field empty for no limit. Max uses the full value, also above 100%.</p>
+        <fieldset class="ow-step" data-step="4" style="grid-area:s4">
+          <legend><span class="ow-n">4</span>Artifacts</legend>
+          <div id="artPanel" class="ow-art">
+            <label class="toggle"><input type="checkbox" id="oArtOpt" role="switch"><span class="track" aria-hidden="true"></span>Optimize artifacts &amp; relic</label>
+            <div class="artrows">
+            <div class="slotrow"><span class="lbl">Element</span><div class="chips seg" data-art="E"><button type="button" class="chip" data-v="any" aria-pressed="true">Any</button><button type="button" class="chip" data-v="atk" aria-pressed="false">ATK</button><button type="button" class="chip" data-v="hp" aria-pressed="false">HP</button><button type="button" class="chip" data-v="def" aria-pressed="false">DEF</button></div></div>
+            <div class="slotrow"><span class="lbl">Archetype</span><div class="chips seg" data-art="A"><button type="button" class="chip" data-v="any" aria-pressed="true">Any</button><button type="button" class="chip" data-v="atk" aria-pressed="false">ATK</button><button type="button" class="chip" data-v="hp" aria-pressed="false">HP</button><button type="button" class="chip" data-v="def" aria-pressed="false">DEF</button></div></div>
+            <div class="slotrow"><span class="lbl">Relic</span><div class="chips seg" data-art="R"><button type="button" class="chip" data-v="none" aria-pressed="false">None</button><button type="button" class="chip" data-v="any" aria-pressed="true">Any</button><button type="button" class="chip" data-v="atk" aria-pressed="false">ATK</button><button type="button" class="chip" data-v="hp" aria-pressed="false">HP</button><button type="button" class="chip" data-v="def" aria-pressed="false">DEF</button></div></div>
+          </div>
+            <p class="note" id="artNote"></p>
+          </div>
         </fieldset>
-        <fieldset id="fWeights">
-          <legend>Weights</legend>
-          <div class="field"><label for="oPreset">Preset</label><select id="oPreset">
+        <fieldset class="ow-step" data-step="5" style="grid-area:s5">
+          <legend title="Empty = no limit. Max uses the full value, also above 100%."><span class="ow-n">5</span>Stat filters</legend>
+          <div class="ow-mmhead" aria-hidden="true"><span>Stat</span><span>Min</span><span>Max</span><span>Stat</span><span>Min</span><span>Max</span></div>
+          <div class="statgrid mmgrid ow-filters" id="oMins"></div>
+        </fieldset>
+        <fieldset class="ow-step" data-step="6" id="fWeights" style="grid-area:s6">
+          <legend title="Weight 1 = one max roll counts as one point (e.g. 8% ATK, 6 SPD, 7% CRI Dmg). Used by the objective “Weighted stats”."><span class="ow-n">6</span>Focus stats</legend>
+          <div class="field ow-preset"><label for="oPreset">Preset</label><select id="oPreset">
             <option value="dmg">Damage (ATK, CRI Dmg, CRI Rate)</option>
             <option value="spd">Speed first</option>
             <option value="bruiser">Bruiser (HP, DEF, SPD)</option>
@@ -152,59 +169,51 @@
             <option value="eff">Highest rune efficiency</option>
             <option value="custom">Custom</option>
           </select></div>
-          <div class="statgrid" id="oWeights"></div>
-          <p class="note">Weight 1 means one max roll of that stat counts as one point (e.g. 8% ATK, 6 SPD, 7% CRI Dmg).</p>
+          <div class="statgrid ow-weights" id="oWeights"></div>
         </fieldset>
-        <fieldset>
-          <legend>Rune pool</legend>
-          <label class="check"><input type="checkbox" id="oOthers" checked> allow runes from other monsters</label>
-          <label class="check" title="Unequipped runes only (plus the monster's own runes)"><input type="checkbox" id="oInvOnly"> use only runes from inventory</label>
-          <label class="check" title="Runes worn by monsters in your Monster Storage (plus the monster's own runes). Tick both boxes to use inventory and storage runes together."><input type="checkbox" id="oStoOnly"> use only runes from storage monsters</label>
-          <label class="check" title="Locked runes and artifacts are reserved for the monster that locked them. Tick to let this search use them anyway."><input type="checkbox" id="oUseLocked"> use locked runes &amp; artifacts</label>
-          <p class="note" id="oLockNote"></p>
-          <label class="check"><input type="checkbox" id="oOnly12" checked> only runes +12 and up</label>
-          <div class="field"><label for="oDepth">Search depth</label><select id="oDepth"><option value="25">Fast (25 per slot)</option><option value="45">Normal (45 per slot)</option><option value="80">Thorough (80 per slot)</option><option value="150">Deep (150 per slot)</option><option value="0" selected>Limitless (every rune)</option></select></div>
-          <label class="check" title="A rune is dominated when another rune of the same set in the same slot is at least as good in every stat that matters for this search."><input type="checkbox" id="oDominated" checked> exclude dominated runes</label>
-          <label class="check"><input type="checkbox" id="oSim15"> simulate +15 (main stat at max)</label>
-          <div class="field"><label for="oSimGrind" title="Count every grindable substat (HP, ATK, DEF, SPD) as if it were ground with the best stone. Shown stats include these grinds.">Simulate grinds</label><select id="oSimGrind"><option value="" selected>Off (runes as they are)</option><option value="legend">Max Legend grinds (Ancient on ancient runes)</option><option value="mine">Best grinds from your grindstones</option></select></div>
-          <div class="field"><label for="oTop">Results</label><select id="oTop"><option value="10">Top 10</option><option value="20" selected>Top 20</option><option value="50">Top 50</option><option value="100">Top 100</option><option value="250">Top 250</option><option value="500">Top 500</option><option value="1000">Top 1000</option></select></div>
-          <details><summary class="note">Tower bonuses (optional, %)</summary><div class="statgrid" id="oTowers" style="margin-top:8px"></div></details>
-        </fieldset>
-        <fieldset>
-          <legend>Goal</legend>
-          <div class="field"><label for="oGoal">Optimize for</label><select id="oGoal" autocomplete="off">
-            <option value="lin">Weighted stats (see Weights)</option>
-            <option value="dmg">Max damage (crit hit)</option>
-            <option value="avg">Max average damage (with CRI Rate)</option>
-            <option value="ehp">Max effective HP</option>
-            <option value="ehpb">Max effective HP vs DEF break</option>
-          </select></div>
-          <div class="field"><label for="oSkill">Damage skill</label><select id="oSkill" autocomplete="off"></select></div>
-          <p class="note">DMG uses ATK × (1 + CRI Dmg). Pick a skill to use its multiplier and skill-ups instead. CRI Rate, RES and ACC count only up to 100%, the in-game cap.</p>
-        </fieldset>
-        <div style="display:grid;gap:8px">
-          <button class="btn primary" id="oRun" type="submit">Optimize</button>
-          <button class="btn" id="oStop" type="button" disabled>Cancel</button>
-          <div class="progress"><div id="oProg"></div></div>
-          <span class="note" id="oCombos"></span>
-          <span class="note" id="oStatus">Pick a monster and start the search.</span>
-        </div>
-      </form>
-      <div style="display:grid;gap:12px;min-width:0">
-        <div class="build" id="curBuild"></div>
-        <div class="panel artpanel" id="artPanel">
-          <div class="arthead"><h3>Artifacts &amp; Relic</h3><label class="toggle"><input type="checkbox" id="oArtOpt" role="switch"><span class="track" aria-hidden="true"></span>Optimize artifacts &amp; relic</label></div>
-          <div class="artrows">
-            <div class="slotrow"><span class="lbl">Element</span><div class="chips seg" data-art="E"><button type="button" class="chip" data-v="any" aria-pressed="true">Any</button><button type="button" class="chip" data-v="atk" aria-pressed="false">ATK</button><button type="button" class="chip" data-v="hp" aria-pressed="false">HP</button><button type="button" class="chip" data-v="def" aria-pressed="false">DEF</button></div></div>
-            <div class="slotrow"><span class="lbl">Archetype</span><div class="chips seg" data-art="A"><button type="button" class="chip" data-v="any" aria-pressed="true">Any</button><button type="button" class="chip" data-v="atk" aria-pressed="false">ATK</button><button type="button" class="chip" data-v="hp" aria-pressed="false">HP</button><button type="button" class="chip" data-v="def" aria-pressed="false">DEF</button></div></div>
-            <div class="slotrow"><span class="lbl">Relic</span><div class="chips seg" data-art="R"><button type="button" class="chip" data-v="none" aria-pressed="false">None</button><button type="button" class="chip" data-v="any" aria-pressed="true">Any</button><button type="button" class="chip" data-v="atk" aria-pressed="false">ATK</button><button type="button" class="chip" data-v="hp" aria-pressed="false">HP</button><button type="button" class="chip" data-v="def" aria-pressed="false">DEF</button></div></div>
-          </div>
-          <p class="note" id="artNote"></p>
-        </div>
-        <div class="sortbar" id="resSort" hidden></div>
-        <div id="results" style="display:grid;gap:12px"></div>
-        <div><button class="btn" id="moreRes" type="button" hidden>Show 50 more builds</button></div>
       </div>
+      <aside class="panel ow-side" aria-label="Run the optimizer">
+        <div class="ow-run">
+          <button class="btn primary" id="oRun" type="submit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Optimize</button>
+          <button class="btn" id="oStop" type="button" disabled>Cancel</button>
+        </div>
+        <div class="progress"><div id="oProg"></div></div>
+        <span class="ow-status" id="oStatus">Pick a monster and start the search.</span>
+        <span class="note ow-combos" id="oCombos"></span>
+        <div class="field"><label for="oGoal">Objective</label><select id="oGoal" autocomplete="off">
+          <option value="lin">Weighted stats (step 6)</option>
+          <option value="dmg">Max damage (crit hit)</option>
+          <option value="avg">Max average damage (with CRI Rate)</option>
+          <option value="ehp">Max effective HP</option>
+          <option value="ehpb">Max effective HP vs DEF break</option>
+        </select></div>
+        <div class="field"><label for="oSkill" title="DMG uses ATK × (1 + CRI Dmg). Pick a skill to use its multiplier and skill-ups instead. CRI Rate, RES and ACC count only up to 100%, the in-game cap.">Damage skill</label><select id="oSkill" autocomplete="off"></select></div>
+        <div class="ow-pair">
+        <div class="field"><label for="oDepth">Search depth</label><select id="oDepth"><option value="25">Fast (25 per slot)</option><option value="45">Normal (45 per slot)</option><option value="80">Thorough (80 per slot)</option><option value="150">Deep (150 per slot)</option><option value="0" selected>Limitless (every rune)</option></select></div>
+        <div class="field"><label for="oTop">Results</label><select id="oTop"><option value="10">Top 10</option><option value="20" selected>Top 20</option><option value="50">Top 50</option><option value="100">Top 100</option><option value="250">Top 250</option><option value="500">Top 500</option><option value="1000">Top 1000</option></select></div>
+        </div>
+        <div class="ow-pair">
+        <div class="field"><label for="oSimGrind" title="Count every grindable substat (HP, ATK, DEF, SPD) as if it were ground with the best stone. Shown stats include these grinds.">Grinds</label><select id="oSimGrind"><option value="" selected>Off</option><option value="legend">Max Legend</option><option value="mine">My grindstones</option></select></div>
+        <label class="check ow-s15" title="Main stat at max (+15)"><input type="checkbox" id="oSim15"> simulate +15</label>
+        </div>
+        <div class="ow-sub">Rune pool</div>
+        <div class="ow-pool">
+        <label class="check"><input type="checkbox" id="oOthers" checked> other monsters</label>
+        <label class="check" title="Unequipped runes only (plus the monster's own runes)"><input type="checkbox" id="oInvOnly"> inventory only</label>
+        <label class="check" title="Runes worn by monsters in your Monster Storage (plus the monster's own runes). Tick both boxes to use inventory and storage runes together."><input type="checkbox" id="oStoOnly"> storage only</label>
+        <label class="check" title="Locked runes and artifacts are reserved for the monster that locked them. Tick to let this search use them anyway."><input type="checkbox" id="oUseLocked"> locked runes</label>
+        <label class="check"><input type="checkbox" id="oOnly12" checked> +12 and up</label>
+        <label class="check" title="A rune is dominated when another rune of the same set in the same slot is at least as good in every stat that matters for this search."><input type="checkbox" id="oDominated" checked> skip dominated</label>
+        </div>
+        <p class="note" id="oLockNote"></p>
+        <details class="ow-tw"><summary class="note">Tower bonuses (optional, %)</summary><div class="statgrid ow-towers" id="oTowers" style="margin-top:8px"></div></details>
+      </aside>
+    </form>
+    <div class="ow-out">
+      <div class="build" id="curBuild"></div>
+      <div class="sortbar" id="resSort" hidden></div>
+      <div id="results" style="display:grid;gap:12px"></div>
+      <div><button class="btn" id="moreRes" type="button" hidden>Show 50 more builds</button></div>
     </div>
   </section>
 
