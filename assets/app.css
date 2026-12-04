@@ -678,3 +678,7 @@ section.view.ow{gap:10px}
 .ow-side #oLockNote:not(:has(button)){display:none}
 .ow-side .progress{margin-top:-2px}
 .ow-weights .field input{font-size:12px;padding-left:0;padding-right:0}
+@media (max-width:1180px) and (min-width:641px){
+  .ow-steps{grid-template-columns:190px minmax(0,1fr) 168px;grid-template-areas:"s1 s2 s3" "s4 s5 s5" "s6 s6 s6"}
+  .ow-weights{grid-template-columns:repeat(9,minmax(0,1fr))}
+}
