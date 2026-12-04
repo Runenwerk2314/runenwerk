@@ -236,15 +236,28 @@ const effClass = e => e>=100?"hi":(e<70?"lo":"mid");
 const runeLoc = r => r.unit ? (unitById.get(r.unit)||{}).name || "Monster" : "Inventory";
 // circular arrow for substats changed with a gem (enchanted gem)
 const GEM_ICON='<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/><path d="M21 3.5v5.5h-5.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+// stat name colours, same as the optimizer's main stat grid (flat stats dimmer)
+const STCLS={1:"st-hp flat",2:"st-hp",3:"st-atk flat",4:"st-atk",5:"st-def flat",6:"st-def",8:"st-spd",9:"st-cr",10:"st-cd",11:"st-res",12:"st-acc"};
+const statName = t => `<span class="sn ${STCLS[t]||""}">${esc(STATN[t])}</span>`;
+// Runes tab view options (per browser): grinds merged into the substat value, coloured stat names
+const runeView={merge:false, color:true};
+try{ const v=JSON.parse(localStorage.getItem("runenwerk.runeView")||"{}"); if(typeof v.merge==="boolean") runeView.merge=v.merge; if(typeof v.color==="boolean") runeView.color=v.color; }catch(e){}
+function saveRuneView(){ try{ localStorage.setItem("runenwerk.runeView", JSON.stringify(runeView)); }catch(e){} document.body.classList.toggle("statcol", runeView.color); }
+document.body.classList.toggle("statcol", runeView.color);
+function subValHtml(s){
+  if(!s.grind) return `+${s.v}`;
+  return runeView.merge ? `<span class="merged" title="${s.v} rolled + ${s.grind} grind">+${s.v+s.grind}</span>` : `+${s.v} <span class="grind">+${s.grind}</span>`;
+}
 function subsHtml(r){
   const lines=[];
-  if(r.innate) lines.push(`<span class="note">${esc(STATN[r.innate[0]])} +${r.innate[1]} (innate)</span>`);
+  if(r.innate) lines.push(`<span class="note">${statName(r.innate[0])} +${r.innate[1]} (innate)</span>`);
   for(const s of r.subs){
-    lines.push(`<span>${esc(STATN[s.t])} +${s.v}${s.grind?` <span class="grind">+${s.grind}</span>`:""}${s.gem?` <span class="gem" title="Gem: this substat was converted" aria-label="converted with a gem">${GEM_ICON}</span>`:""}</span>`);
+    lines.push(`<span>${statName(s.t)} ${subValHtml(s)}${s.gem?` <span class="gem" title="Gem: this substat was converted" aria-label="converted with a gem">${GEM_ICON}</span>`:""}</span>`);
   }
   return `<div class="subs">${lines.join("")}</div>`;
 }
 const mainTxt = r => `${STATN[r.main[0]]} +${r.main[1]}`;
+const mainHtml = r => `${statName(r.main[0])} +${r.main[1]}`;
 const starTxt = r => `${r.stars}★${r.ancient?" ancient":""}`;
 
 function histogram(values, lo, hi, step, label){
@@ -287,7 +300,7 @@ function renderRunes(reset){
     L.sort((a,b)=>{ const x=val.get(a), y=val.get(b); if(x==null||y==null) return (x==null)-(y==null); return dir*(x-y); }); }
   renderRuneSort();
   document.getElementById("runeCount").textContent = L.length+" runes"+(DB.staleGrade?" · load your JSON again to see grades":"");
-  const rows=L.slice(0,runeShown).map(r=>`<tr data-rid="${r.id}"><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="gradecell">${gradeIcon(r)}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${esc(mainTxt(r))}</td><td>${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td class="num">${pct(gp(r))}</td><td>${r.unit&&unitById.get(r.unit)?tinyPortrait(unitById.get(r.unit)):""}${esc(runeLoc(r))}</td><td class="exclcell">${exclBtn(r.id)}</td></tr>`).join("");
+  const rows=L.slice(0,runeShown).map(r=>`<tr data-rid="${r.id}"><td><span class="setchip">${esc(setName(r.set))}</span></td><td class="gradecell">${gradeIcon(r)}</td><td>${esc(starTxt(r))} +${r.level}</td><td>${mainHtml(r)}</td><td class="subscell" title="Click: ${runeView.merge?"show grinds separately":"merge grinds into the value"}">${subsHtml(r)}</td><td class="num eff ${effClass(r.eff)}">${pct(r.eff)}</td><td class="num">${pct(r.effMax)}</td><td class="num">${pct(gp(r))}</td><td>${r.unit&&unitById.get(r.unit)?tinyPortrait(unitById.get(r.unit)):""}${esc(runeLoc(r))}</td><td class="exclcell">${exclBtn(r.id)}</td></tr>`).join("");
   document.getElementById("runeTable").innerHTML = `<thead><tr><th>Set</th><th title="Slot (direction like in game) and original grade (colour)">Slot</th><th>Level</th><th>Main stat</th><th>Substats</th><th class="num">Eff. %</th><th class="num">Max %</th><th class="num" title="${mine?"Max % plus the best grinds from the grindstones you own":"Max % plus a max Legend grind on every grindable substat"}">Grind %</th><th>Location</th><th title="Exclude a rune: the optimizer and Team Building never use it"><span class="sr">Exclude</span></th></tr></thead><tbody>${rows||`<tr><td colspan="10" class="empty">No runes match these filters.</td></tr>`}</tbody>`;
   document.getElementById("moreRunes").hidden = L.length<=runeShown;
 }
@@ -318,7 +331,7 @@ function renderRuneSort(){
   const chips=RUNE_SORT.map(([k,l])=>{ const on=runeSort.key===k&&runeSort.dir, arrow=on?(runeSort.dir<0?"▼":"▲"):"⇅";
     return `<button type="button" class="sortchip${on?" on":""}" data-k="${k}" aria-pressed="${!!on}" title="${on?(runeSort.dir<0?"Highest first · click for lowest first":"Lowest first · click to go back to efficiency order"):"Click: highest first"}">${esc(l)}<span class="arr" aria-hidden="true">${arrow}</span></button>`; }).join("");
   const checked=pre?pre.checked:false, ms=document.getElementById("rMyStones"), myChecked=ms?ms.checked:false;
-  el.innerHTML=`<span class="lbl">Sort results</span><div class="sortchips">${chips}</div><label class="check" title="Sort substats by their rolled value, without grinds"><input type="checkbox" id="rBeforeGrind"${checked?" checked":""}> before grind</label><label class="check" title="Grind %: use only the grindstones you own (set, stat and grade must fit) instead of a Legend stone"><input type="checkbox" id="rMyStones"${myChecked?" checked":""}${DB&&DB.grinds?"":" disabled"}> grind %: my stones</label>`;
+  el.innerHTML=`<span class="lbl">Sort results</span><div class="sortchips">${chips}</div><label class="check" title="Sort substats by their rolled value, without grinds"><input type="checkbox" id="rBeforeGrind"${checked?" checked":""}> before grind</label><label class="check" title="Grind %: use only the grindstones you own (set, stat and grade must fit) instead of a Legend stone"><input type="checkbox" id="rMyStones"${myChecked?" checked":""}${DB&&DB.grinds?"":" disabled"}> grind %: my stones</label><label class="check" title="Show substats with the grind already added (you can also click the substats)"><input type="checkbox" id="rMerge"${runeView.merge?" checked":""}> merge grinds</label><label class="check" title="Colour the stat names like the optimizer's main stat grid"><input type="checkbox" id="rColor"${runeView.color?" checked":""}> coloured stats</label>`;
 }
 document.getElementById("runeSort").addEventListener("click",e=>{
   const c=e.target.closest(".sortchip"); if(!c) return;
@@ -326,7 +339,12 @@ document.getElementById("runeSort").addEventListener("click",e=>{
   if(runeSort.key!==k) runeSort={key:k, dir:-1}; else if(runeSort.dir===-1) runeSort.dir=1; else runeSort={key:null, dir:0};
   renderRunes(true);
 });
-document.getElementById("runeSort").addEventListener("change",e=>{ if(e.target.id==="rBeforeGrind"||e.target.id==="rMyStones") renderRunes(true); });
+document.getElementById("runeSort").addEventListener("change",e=>{ if(e.target.id==="rBeforeGrind"||e.target.id==="rMyStones") renderRunes(true);
+  else if(e.target.id==="rMerge"){ runeView.merge=e.target.checked; saveRuneView(); renderRunes(false); }
+  else if(e.target.id==="rColor"){ runeView.color=e.target.checked; saveRuneView(); } });
+// click on the substats of a rune: merge the grinds into the values (or split them again), for all runes
+document.getElementById("runeTable").addEventListener("click",e=>{ if(!e.target.closest(".subscell")||e.target.closest("button,a")) return; if(getSelection().toString()) return;
+  runeView.merge=!runeView.merge; saveRuneView(); renderRunes(false); });
 function renderMonsters(){
   const q=document.getElementById("mSearch").value.trim().toLowerCase(), st=document.getElementById("mStars").value, only=document.getElementById("mRuned").checked;
   const L=DB.units.filter(u=>(!q||u.name.toLowerCase().includes(q)||(u.baseName||"").toLowerCase().includes(q))&&(!st||(st==="4"?u.stars<=4:u.stars==st))&&(!only||u.runes.length));
