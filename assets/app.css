@@ -630,3 +630,51 @@ body:has(#v-optimizer:not([hidden])) .wrap{max-width:1720px}
   .ow-filters .mmfield:nth-child(n+5) input:first-of-type{grid-column:2}.ow-filters .mmfield:nth-child(n+5) input:last-of-type{grid-column:3}
   .ow-weights{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+
+/* compact: everything up to Optimize fits one screen, builds follow below */
+.ow{gap:12px}
+.ow .ow-top{padding:10px 12px;gap:8px}
+.ow-title{font-size:22px;white-space:nowrap;margin-right:6px}
+.ow .msearch input{padding-top:8px;padding-bottom:8px;font-size:15px}
+.ow-step{padding:10px 12px 12px;gap:7px}
+.ow-step > legend{margin-bottom:2px;font-size:15px}
+.ow-sub{padding-top:7px;margin-top:2px}
+.ow-form select,.ow-form input[type=number]{padding:4px 7px;font-size:13px}
+.ow-mon{gap:7px;grid-template-columns:64px minmax(0,1fr);align-items:center}
+.ow-pic .mpic.big{width:64px;height:64px}
+.ow-mon .ow-bv,.ow-mon .ow-stats{grid-column:1/-1}
+.ow-name strong{font-size:18px}
+.ow-stats{gap:0}
+.ow-stats div{padding:1px 0}
+.ow-mm{gap:3px 6px}
+.ow-mm .chip{height:21px}
+.ow-art{gap:7px}
+.ow-art .artrows{gap:5px}
+.ow-art .note{font-size:11.5px}
+.statgrid.mmgrid.ow-filters{gap:5px 6px}
+.ow-weights{gap:5px}
+.ow-preset{max-width:none}
+.ow-side{gap:7px;padding:12px}
+.ow-run #oRun{padding:8px 12px}
+.ow-status{font-size:12.5px}
+.ow-combos{font-size:11px;padding:5px 8px}
+.ow-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ow-pool{display:grid;grid-template-columns:1fr 1fr;gap:3px 8px}
+.ow-pool .check{font-size:12.5px;white-space:nowrap}
+.ow-side #oLockNote{font-size:11.5px;margin:0}
+.ow-side #oLockNote:empty{display:none}
+.ow-out{margin-top:4px}
+@media (max-width:1500px) and (min-width:1181px){
+  .ow-steps{grid-template-columns:190px minmax(210px,.9fr) 168px minmax(330px,1.4fr);grid-template-areas:"s1 s2 s3 s5" "s1 s4 s3 s6"}
+  .ow-weights{grid-template-columns:repeat(9,minmax(0,1fr))}
+}
+section.view.ow{gap:10px}
+.ow .mpick.ow-top{margin-bottom:0}
+#oAltBox:empty{display:none}
+.slotrow:has(> #oAddAlt[hidden]){display:none}
+.ow-filters input::placeholder{color:transparent}
+@media (max-width:1500px){.ow-art .note{display:none}}
+.ow-s15{align-self:end;padding-bottom:5px}
+.ow-side #oLockNote:not(:has(button)){display:none}
+.ow-side .progress{margin-top:-2px}
+.ow-weights .field input{font-size:12px;padding-left:0;padding-right:0}

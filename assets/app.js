@@ -713,7 +713,7 @@ function renderMonCard(u,s){
   const el=document.getElementById("oMonCard"); if(!el||!u) return;
   const v=monView==="base"?baseVec(u,towersVal()):s;
   el.innerHTML=`<button type="button" class="ow-pic" id="oMonPick" title="Change monster" aria-label="Change monster">${unitPortrait(u,"big")}</button>`+
-    `<div class="ow-name"><strong>${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level} · ${u.runes.length}/6 runes</span></div>`+
+    `<div class="ow-name"><strong>${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span></div>`+
     `<div class="chips seg ow-bv"><button type="button" class="chip" data-mv="base" aria-pressed="${monView==="base"}">Base</button><button type="button" class="chip" data-mv="eq" aria-pressed="${monView!=="base"}">Equipped</button></div>`+
     `<dl class="ow-stats">${VL.map((l,i)=>`<div class="st-${ST_CLS[i]}"><dt>${l}</dt><dd>${fmt(v[i])}${i>=4?"%":""}</dd></div>`).join("")}</dl>`;
 }
