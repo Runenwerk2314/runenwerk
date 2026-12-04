@@ -425,7 +425,7 @@ let selUnit=null;
 function fillOptimizer(){
   const mk=(id,prefix,keys,attrs)=>document.getElementById(id).innerHTML = keys.map((k,i)=>`<div class="field"><label for="${prefix}${k}">${attrs.labels[i]}</label><input id="${prefix}${k}" type="number" step="${attrs.step}" min="0" value="${attrs.val(k)}"></div>`).join("");
   document.getElementById("oMins").innerHTML = VK.map((k,i)=>`<div class="field mmfield"><label for="min_${k}">${VL[i]}</label><div class="mmrow"><input id="min_${k}" type="number" step="1" min="0" placeholder="min" aria-label="${VL[i]} minimum"><span aria-hidden="true">–</span><input id="max_${k}" type="number" step="1" min="0" placeholder="max" aria-label="${VL[i]} maximum"></div></div>`).join("");
-  mk("oWeights","w_",[...VK,"eff"],{labels:[...VL,"Eff."],step:0.1,val:k=>PRESETS.dmg[k]});
+  mk("oWeights","w_",[...VK,"eff"],{labels:["HP","ATK","DEF","SPD","CR","CD","RES","ACC","Eff."],step:0.1,val:k=>PRESETS.dmg[k]});
   mk("oTowers","t_",["hp","atk","def","spd","cd"],{labels:["HP","ATK","DEF","SPD","CRI Dmg"],step:1,val:()=>0});
   const setOpts=`<option value="">– any –</option>`+Object.entries(SETS).filter(([,v])=>v[1]>0).sort((a,b)=>a[1][0].localeCompare(b[1][0])).map(([k,v])=>`<option value="${k}">${esc(v[0])} (${v[1]})</option>`).join("");
   ["oSet1","oSet2","oSet3"].forEach(id=>document.getElementById(id).innerHTML=setOpts);
@@ -702,10 +702,25 @@ function selectUnit(id){
   const eqIds=equippedIds(u), eqAp=withRel(artsAp(eqIds, selSkill()), s);
   document.getElementById("curBuild").classList.toggle("open",curOpen());
   document.getElementById("curBuild").innerHTML = `<div class="buildhead">${unitPortrait(u,"big")}<div class="bhtxt"><strong style="font:700 22px var(--f-display)">${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level}</span><span class="note">Current build · ${u.runes.length}/6 runes · avg. ${pct(avgEff(u.runes))}% · ${completedSets(u.runes).map(setName).join(" + ")||"no sets"}</span></div><button type="button" class="btn" id="oChange">Change monster</button><button type="button" class="btn curtoggle" id="oCurToggle" aria-expanded="${curOpen()}" aria-controls="curDetail">${curOpen()?"Hide runes":"Show runes"}</button></div><div class="statline">${statCells(s)}</div>${metricLine(s,null,eqAp)}<div class="bdetail" id="curDetail"${curOpen()?"":" hidden"}><div class="runelist">${u.runes.map(r=>runeCardHtml(r,u)).join("")||`<p class="note">No runes equipped.</p>`}</div>${DB.arts?artRow(eqIds,u,u.relic||0,s,true):""}</div>`;
-  artNote();
+  renderMonCard(u,s); artNote();
   document.getElementById("oChange").onclick=()=>{ const i=document.getElementById("oSearch"); i.focus(); openPicker(); document.getElementById("mPick").scrollIntoView({block:"nearest"}); };
   if(changed){ document.getElementById("results").innerHTML = ""; document.getElementById("moreRes").hidden=true; renderSortBar(); } else if(viewSaved&&SAVED[viewSaved]) showSaved(viewSaved); else if(lastTop) renderResults(lastTop);
 }
+/* step 1 of the optimizer: portrait, base / equipped stats */
+let monView="eq";
+const ST_CLS=["hp","atk","def","spd","cr","cd","res","acc"];
+function renderMonCard(u,s){
+  const el=document.getElementById("oMonCard"); if(!el||!u) return;
+  const v=monView==="base"?baseVec(u,towersVal()):s;
+  el.innerHTML=`<button type="button" class="ow-pic" id="oMonPick" title="Change monster" aria-label="Change monster">${unitPortrait(u,"big")}</button>`+
+    `<div class="ow-name"><strong>${esc(u.name)}</strong><span class="note">${esc(ELEM[u.el]||"")} · ${u.stars}★ · Lv ${u.level} · ${u.runes.length}/6 runes</span></div>`+
+    `<div class="chips seg ow-bv"><button type="button" class="chip" data-mv="base" aria-pressed="${monView==="base"}">Base</button><button type="button" class="chip" data-mv="eq" aria-pressed="${monView!=="base"}">Equipped</button></div>`+
+    `<dl class="ow-stats">${VL.map((l,i)=>`<div class="st-${ST_CLS[i]}"><dt>${l}</dt><dd>${fmt(v[i])}${i>=4?"%":""}</dd></div>`).join("")}</dl>`;
+}
+document.getElementById("oMonCard").addEventListener("click",e=>{
+  const b=e.target.closest("[data-mv]"); if(b&&selUnit){ monView=b.dataset.mv; renderMonCard(selUnit,statsOf(selUnit,selUnit.runes,towersVal())); return; }
+  if(e.target.closest("#oMonPick")){ const i=document.getElementById("oSearch"); i.focus(); openPicker(); document.getElementById("mPick").scrollIntoView({block:"nearest"}); }
+});
 const artChoice = side => (document.querySelector(`[data-art="${side}"] [aria-pressed="true"]`)||{dataset:{v:"any"}}).dataset.v;
 function readOptions(){
   const num=id=>{const v=document.getElementById(id).value; return v===""?null:+v;};
@@ -1245,7 +1260,7 @@ document.getElementById("oSkill").addEventListener("change",()=>selUnit&&selectU
 document.getElementById("oPreset").addEventListener("change",e=>{ const p=PRESETS[e.target.value]; if(p) for(const k of [...VK,"eff"]) document.getElementById("w_"+k).value=p[k]; });
 document.getElementById("oWeights").addEventListener("input",()=>{ document.getElementById("oPreset").value="custom"; });
 document.getElementById("oTowers").addEventListener("input",()=>selUnit&&selectUnit(selUnit.id));
-document.getElementById("optForm").addEventListener("click",e=>{ const b=e.target.closest(".chip"); if(b) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed")!=="true")); });
+document.getElementById("optForm").addEventListener("click",e=>{ const b=e.target.closest(".chip"); if(b&&!b.closest("[data-art]")&&!b.dataset.mv) b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed")!=="true")); });
 document.getElementById("optForm").addEventListener("submit",runOptimizer);
 // set fields: at most 6 pieces (one 4-set + one 2-set, or three 2-sets); options that don't fit with the other two fields are disabled
 function updSetLimits(){
